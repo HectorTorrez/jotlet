@@ -55,7 +55,8 @@ struct NotesFileStorage: Sendable {
             ))
         }
 
-        if let library = try? Self.decoder.decode(LibrarySnapshot.self, from: data) {
+        let decoder = Self.makeDecoder()
+        if let library = try? decoder.decode(LibrarySnapshot.self, from: data) {
             guard library.schemaVersion <= LibrarySnapshot.currentSchemaVersion else {
                 return .failure(LoadFailure(
                     url: url,
@@ -68,7 +69,7 @@ struct NotesFileStorage: Sendable {
             return .loaded(library)
         }
 
-        if let legacy = try? Self.decoder.decode(NotesSnapshot.self, from: data) {
+        if let legacy = try? decoder.decode(NotesSnapshot.self, from: data) {
             return .loaded(LibrarySnapshot(migrating: legacy))
         }
 
@@ -113,7 +114,7 @@ struct NotesFileStorage: Sendable {
 
         createDailyBackupIfNeeded()
 
-        try Self.encoder.encode(snapshot).write(to: url, options: .atomic)
+        try Self.makeEncoder().encode(snapshot).write(to: url, options: .atomic)
         try? fileManager.setAttributes(
             [.posixPermissions: 0o600],
             ofItemAtPath: url.path
@@ -131,7 +132,7 @@ struct NotesFileStorage: Sendable {
             attributes: [.posixPermissions: 0o700]
         )
 
-        let name = "notes-\(Self.dayFormatter.string(from: Date())).json"
+        let name = "notes-\(Self.dayStamp(for: Date())).json"
         let backup = directory.appendingPathComponent(name)
         if !fileManager.fileExists(atPath: backup.path) {
             try? fileManager.copyItem(at: url, to: backup)
@@ -139,9 +140,8 @@ struct NotesFileStorage: Sendable {
                 [.posixPermissions: 0o600],
                 ofItemAtPath: backup.path
             )
+            pruneBackups(in: directory)
         }
-
-        pruneBackups(in: directory)
     }
 
     private func pruneBackups(in directory: URL) {
@@ -165,28 +165,31 @@ struct NotesFileStorage: Sendable {
     /// Fractional seconds keep recency ordering stable across launches.
     private static let dateStyle = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
 
-    private static let dayFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter
-    }()
+    private static func dayStamp(for date: Date) -> String {
+        let components = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        return String(
+            format: "%04d-%02d-%02d",
+            components.year ?? 0,
+            components.month ?? 0,
+            components.day ?? 0
+        )
+    }
 
-    private static let encoder: JSONEncoder = {
+    private static func makeEncoder() -> JSONEncoder {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .custom { date, encoder in
             var container = encoder.singleValueContainer()
             try container.encode(date.formatted(dateStyle))
         }
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.outputFormatting = [.sortedKeys]
         return encoder
-    }()
+    }
 
-    private static let decoder: JSONDecoder = {
+    private static func makeDecoder() -> JSONDecoder {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .custom { decoder in
             try Date(decoder.singleValueContainer().decode(String.self), strategy: dateStyle)
         }
         return decoder
-    }()
+    }
 }

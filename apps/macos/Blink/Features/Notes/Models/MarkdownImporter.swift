@@ -135,27 +135,27 @@ enum MarkdownImporter {
             level = min(3, leadingSpaces / 2)
             text = String(text.dropFirst(leadingSpaces))
 
-            if let captures = Self.captures(#"^(#{1,3})\s+(.*)$"#, in: text),
+            if let captures = Self.captures(Self.headingRegex, in: text),
                let level = HeadingLevel(rawValue: captures[0].count) {
                 heading = level
                 content = captures[1]
                 return
             }
 
-            if let captures = Self.captures(#"^[-*+]\s+\[([ xX])\]\s*(.*)$"#, in: text) {
+            if let captures = Self.captures(Self.taskRegex, in: text) {
                 list = .task
                 isChecked = captures[0].lowercased() == "x"
                 content = captures[1]
                 return
             }
 
-            if let captures = Self.captures(#"^[-*+]\s+(.*)$"#, in: text) {
+            if let captures = Self.captures(Self.bulletRegex, in: text) {
                 list = .bullet
                 content = captures[0]
                 return
             }
 
-            if let captures = Self.captures(#"^\d+[.)]\s+(.*)$"#, in: text) {
+            if let captures = Self.captures(Self.orderedRegex, in: text) {
                 list = .ordered
                 content = captures[0]
                 return
@@ -164,8 +164,13 @@ enum MarkdownImporter {
             content = text
         }
 
-        private static func captures(_ pattern: String, in string: String) -> [String]? {
-            guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        private static let headingRegex = try? NSRegularExpression(pattern: #"^(#{1,3})\s+(.*)$"#)
+        private static let taskRegex = try? NSRegularExpression(pattern: #"^[-*+]\s+\[([ xX])\]\s*(.*)$"#)
+        private static let bulletRegex = try? NSRegularExpression(pattern: #"^[-*+]\s+(.*)$"#)
+        private static let orderedRegex = try? NSRegularExpression(pattern: #"^\d+[.)]\s+(.*)$"#)
+
+        private static func captures(_ regex: NSRegularExpression?, in string: String) -> [String]? {
+            guard let regex else { return nil }
             let range = NSRange(string.startIndex..., in: string)
             guard let match = regex.firstMatch(in: string, range: range),
                   match.numberOfRanges > 1 else {
@@ -253,9 +258,12 @@ enum MarkdownImporter {
         var link: String?
     }
 
+    private static let inlineRegex = try? NSRegularExpression(
+        pattern: #"(\*\*|__)(.+?)\1|(\*|_)(.+?)\3|`([^`]+)`|~~(.+?)~~|\[([^\]]+)\]\(([^)]+)\)|<u>(.+?)</u>"#
+    )
+
     private static func inlineRuns(in string: String) -> [InlineRun] {
-        let pattern = #"(\*\*|__)(.+?)\1|(\*|_)(.+?)\3|`([^`]+)`|~~(.+?)~~|\[([^\]]+)\]\(([^)]+)\)|<u>(.+?)</u>"#
-        guard let regex = try? NSRegularExpression(pattern: pattern) else {
+        guard let regex = inlineRegex else {
             return [InlineRun(text: unescaped(string))]
         }
 
