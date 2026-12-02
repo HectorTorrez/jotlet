@@ -8,9 +8,9 @@ enum NoteFileError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .noNotes:
-            "There are no notes to export or import."
+            String(localized: "There are no notes to export or import.")
         case .unreadableFile(let name):
-            "“\(name)” could not be read as a note."
+            String(localized: "“\(name)” could not be read as a note.")
         }
     }
 }
@@ -214,8 +214,8 @@ enum NoteFileActions {
         }
 
         let panel = NSSavePanel()
-        panel.title = "Export Note"
-        panel.prompt = "Export"
+        panel.title = String(localized: "Export Note")
+        panel.prompt = String(localized: "Export")
         panel.nameFieldStringValue = NoteFileService.sanitizedFilename(note.title) + ".md"
         panel.allowedContentTypes = [markdownType, .rtf, .html]
         panel.canCreateDirectories = true
@@ -231,9 +231,9 @@ enum NoteFileActions {
 
     static func exportAll(from store: NotesStore) {
         let panel = NSOpenPanel()
-        panel.title = "Export All Notes"
-        panel.message = "Choose a folder for the exported Markdown files."
-        panel.prompt = "Export"
+        panel.title = String(localized: "Export All Notes")
+        panel.message = String(localized: "Choose a folder for the exported Markdown files.")
+        panel.prompt = String(localized: "Export")
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
@@ -243,7 +243,7 @@ enum NoteFileActions {
         do {
             let count = try NoteFileService.exportAll(store: store, to: directory)
             let alert = NSAlert()
-            alert.messageText = "Exported \(count) note\(count == 1 ? "" : "s")"
+            alert.messageText = String(localized: "Exported \(LocalizedCount.notes(count))")
             alert.informativeText = directory.path
             alert.alertStyle = .informational
             alert.runModal()
@@ -254,9 +254,9 @@ enum NoteFileActions {
 
     static func importNotes(into store: NotesStore) {
         let panel = NSOpenPanel()
-        panel.title = "Import Notes"
-        panel.message = "Choose Markdown, text, RTF, or HTML files."
-        panel.prompt = "Import"
+        panel.title = String(localized: "Import Notes")
+        panel.message = String(localized: "Choose Markdown, text, RTF, or HTML files.")
+        panel.prompt = String(localized: "Import")
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = true
@@ -271,7 +271,7 @@ enum NoteFileActions {
             )
             store.importNotes(notes)
             let alert = NSAlert()
-            alert.messageText = "Imported \(notes.count) note\(notes.count == 1 ? "" : "s")"
+            alert.messageText = String(localized: "Imported \(LocalizedCount.notes(notes.count))")
             alert.alertStyle = .informational
             alert.runModal()
         } catch {
@@ -285,7 +285,7 @@ enum NoteFileActions {
 
     private static func present(_ error: Error) {
         let alert = NSAlert()
-        alert.messageText = "Couldn’t complete the operation"
+        alert.messageText = String(localized: "Couldn’t complete the operation")
         alert.informativeText = error.localizedDescription
         alert.alertStyle = .warning
         alert.runModal()

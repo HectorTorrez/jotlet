@@ -49,9 +49,9 @@ struct NotesFileStorage: Sendable {
                 url: url,
                 backupURL: nil,
                 blocksSaving: true,
-                message: "Blink couldn’t read \(url.lastPathComponent): "
-                    + "\(error.localizedDescription). Changes are not being saved "
-                    + "to protect your data."
+                message: String(
+                    localized: "Blink couldn’t read \(url.lastPathComponent): \(error.localizedDescription). Changes are not being saved to protect your data."
+                )
             ))
         }
 
@@ -62,8 +62,9 @@ struct NotesFileStorage: Sendable {
                     url: url,
                     backupURL: nil,
                     blocksSaving: true,
-                    message: "This notes file was created by a newer version of Blink. "
-                        + "Update Blink to open it."
+                    message: String(
+                        localized: "This notes file was created by a newer version of Blink. Update Blink to open it."
+                    )
                 ))
             }
             return .loaded(library)
@@ -87,17 +88,18 @@ struct NotesFileStorage: Sendable {
                 url: url,
                 backupURL: backup,
                 blocksSaving: false,
-                message: "Blink couldn’t read your notes file. The old file was "
-                    + "moved to \(backup.lastPathComponent), and Blink started "
-                    + "with a fresh note."
+                message: String(
+                    localized: "Blink couldn’t read your notes file. The old file was moved to \(backup.lastPathComponent), and Blink started with a fresh note."
+                )
             ))
         } catch {
             return .failure(LoadFailure(
                 url: url,
                 backupURL: nil,
                 blocksSaving: true,
-                message: "Blink couldn’t read your notes file or move it aside. "
-                    + "Changes are not being saved to protect your data."
+                message: String(
+                    localized: "Blink couldn’t read your notes file or move it aside. Changes are not being saved to protect your data."
+                )
             ))
         }
     }

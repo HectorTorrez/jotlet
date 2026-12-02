@@ -4,7 +4,7 @@ import SwiftUI
 @main
 struct BlinkApp: App {
     @State private var store = NotesStore(storage: .default)
-    private let hotKey = GlobalHotKey()
+    private let hotKey = GlobalHotKey.shared
 
     init() {
         // XCTest launches Blink as the test host; do not treat it as a second instance.
@@ -17,13 +17,9 @@ struct BlinkApp: App {
         let others = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
             .filter { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }
 
-        if !others.isEmpty {
+        if let existing = others.first {
             DispatchQueue.main.async {
-                let alert = NSAlert()
-                alert.messageText = "Blink is already running"
-                alert.informativeText = "Only one copy of Blink can use the notes file at a time."
-                alert.alertStyle = .warning
-                alert.runModal()
+                existing.activate()
                 NSApp.terminate(nil)
             }
             return

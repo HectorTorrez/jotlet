@@ -157,7 +157,7 @@ final class NotesStore {
             return loadFailure.message
         }
         if let saveError {
-            return "Blink couldn’t save your notes: \(saveError)"
+            return String(localized: "Blink couldn’t save your notes: \(saveError)")
         }
         return ""
     }

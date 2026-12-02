@@ -21,7 +21,10 @@ private struct AppearanceSettingsView: View {
     @AppStorage("backgroundOpacity") private var backgroundOpacity: Double = 0.75
     @AppStorage("alwaysOnTop") private var alwaysOnTop = true
     @AppStorage(EditorSettings.fontFamilyKey) private var fontFamily: EditorFontFamily = .system
+    @AppStorage(GlobalHotKeyPreset.storageKey)
+    private var hotKeyPreset: GlobalHotKeyPreset = .controlOptionB
     @State private var launchesAtLogin = LaunchAtLogin.isEnabled
+    private let hotKey = GlobalHotKey.shared
 
     var body: some View {
         Form {
@@ -51,9 +54,24 @@ private struct AppearanceSettingsView: View {
                             launchesAtLogin = LaunchAtLogin.isEnabled
                         }
                     }
-                Text("Global shortcut: ⌃⌥B")
+                Picker("Global shortcut", selection: $hotKeyPreset) {
+                    ForEach(GlobalHotKeyPreset.allCases) { preset in
+                        Text(preset.title).tag(preset)
+                    }
+                }
+                .pickerStyle(.menu)
+                .onChange(of: hotKeyPreset) { _, preset in
+                    hotKey.register(preset)
+                }
+
+                if hotKey.registrationFailed {
+                    Label(
+                        "Shortcut unavailable — another app may already use it.",
+                        systemImage: "exclamationmark.triangle.fill"
+                    )
                     .font(.system(size: 11))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.orange)
+                }
             }
 
             Section("Background") {

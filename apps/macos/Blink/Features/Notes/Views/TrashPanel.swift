@@ -99,8 +99,9 @@ struct TrashPanel: View {
             }
         } message: {
             Text(
-                "This permanently deletes \(store.trashCount) note"
-                    + "\(store.trashCount == 1 ? "" : "s")."
+                String(
+                    localized: "This permanently deletes \(LocalizedCount.notes(store.trashCount))."
+                )
             )
         }
     }
