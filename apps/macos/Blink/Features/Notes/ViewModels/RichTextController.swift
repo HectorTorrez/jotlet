@@ -384,8 +384,8 @@ final class RichTextController {
         }
 
         let range = hasSelection ? textView.selectedRange() : paragraphRange(in: storage)
-        applyEdit(in: range, actionName: "Clear Formatting") { storage, range in
-            let paragraphs = (storage.string as NSString).paragraphRange(for: range)
+        let paragraphs = (storage.string as NSString).paragraphRange(for: range)
+        applyEdit(in: range, undoRange: paragraphs, actionName: "Clear Formatting") { storage, range in
             storage.setAttributes(base, range: range)
 
             let style = NSMutableParagraphStyle()
@@ -432,20 +432,21 @@ final class RichTextController {
 
     private func applyEdit(
         in range: NSRange,
+        undoRange: NSRange? = nil,
         actionName: String,
         _ body: (NSTextStorage, NSRange) -> Void
     ) {
         guard let textView, let storage = textView.textStorage, storage.length > 0 else { return }
-        let fullRange = NSRange(location: 0, length: storage.length)
-        let before = storage.attributedSubstring(from: fullRange)
+        let snapshotRange = undoRange ?? range
+        let before = storage.attributedSubstring(from: snapshotRange)
 
         storage.beginEditing()
         body(storage, range)
         storage.endEditing()
 
-        let after = storage.attributedSubstring(from: fullRange)
+        let after = storage.attributedSubstring(from: snapshotRange)
         if !before.isEqual(to: after) {
-            registerUndo(restoring: before, actionName: actionName)
+            registerUndo(restoring: before, in: snapshotRange, actionName: actionName)
         }
         finishEdit()
     }
@@ -763,52 +764,73 @@ final class RichTextController {
         return level?.size(base: baseFontSize) ?? baseFontSize
     }
 
-    private func registerUndo(restoring snapshot: NSAttributedString, actionName: String) {
+    private func registerUndo(
+        restoring snapshot: NSAttributedString,
+        in range: NSRange,
+        actionName: String
+    ) {
         guard let textView, let undoManager = textView.undoManager,
               let data = RichTextCoding.data(from: snapshot) else { return }
         let selection = textView.selectedRange()
         undoManager.registerUndo(withTarget: textView) { target in
             MainActor.assumeIsolated {
-                Self.restore(data, selection: selection, in: target, actionName: actionName)
+                Self.restore(
+                    data,
+                    in: range,
+                    selection: selection,
+                    in: target,
+                    actionName: actionName
+                )
             }
         }
         undoManager.setActionName(actionName)
     }
 
-    /// Restores a snapshot and registers the inverse so Redo works as well.
+    /// Restores a range snapshot and registers the inverse so Redo works as well.
     private static func restore(
         _ data: Data,
+        in range: NSRange,
         selection: NSRange,
         in textView: NSTextView,
         actionName: String
     ) {
         let currentSelection = textView.selectedRange()
-        if let storage = textView.textStorage {
-            let current = storage.attributedSubstring(
-                from: NSRange(location: 0, length: storage.length)
-            )
-            if let currentData = RichTextCoding.data(from: current) {
-                textView.undoManager?.registerUndo(withTarget: textView) { target in
-                    MainActor.assumeIsolated {
-                        Self.restore(
-                            currentData,
-                            selection: currentSelection,
-                            in: target,
-                            actionName: actionName
-                        )
-                    }
-                }
-                textView.undoManager?.setActionName(actionName)
-            }
+        guard let storage = textView.textStorage,
+              let restored = RichTextCoding.attributedString(from: data) else {
+            return
         }
 
-        if let restored = RichTextCoding.attributedString(from: data) {
-            textView.textStorage?.setAttributedString(restored)
+        let clampedLocation = min(max(0, range.location), storage.length)
+        let clampedLength = min(max(0, range.length), storage.length - clampedLocation)
+        let targetRange = NSRange(location: clampedLocation, length: clampedLength)
+
+        let current = storage.attributedSubstring(from: targetRange)
+        let inverseRange = NSRange(location: clampedLocation, length: restored.length)
+        if let currentData = RichTextCoding.data(from: current) {
+            textView.undoManager?.registerUndo(withTarget: textView) { target in
+                MainActor.assumeIsolated {
+                    Self.restore(
+                        currentData,
+                        in: inverseRange,
+                        selection: currentSelection,
+                        in: target,
+                        actionName: actionName
+                    )
+                }
+            }
+            textView.undoManager?.setActionName(actionName)
         }
-        let length = textView.textStorage?.length ?? 0
-        let clampedLocation = min(max(0, selection.location), length)
-        let clampedLength = min(max(0, selection.length), length - clampedLocation)
-        textView.setSelectedRange(NSRange(location: clampedLocation, length: clampedLength))
+
+        storage.beginEditing()
+        storage.replaceCharacters(in: targetRange, with: restored)
+        storage.endEditing()
+
+        let length = storage.length
+        let clampedSelectionLocation = min(max(0, selection.location), length)
+        let clampedSelectionLength = min(max(0, selection.length), length - clampedSelectionLocation)
+        textView.setSelectedRange(
+            NSRange(location: clampedSelectionLocation, length: clampedSelectionLength)
+        )
         textView.didChangeText()
     }
 

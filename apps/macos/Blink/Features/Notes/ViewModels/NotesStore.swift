@@ -17,12 +17,20 @@ final class NotesStore {
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let storage: NotesFileStorage?
     @ObservationIgnored private var pendingSave: Task<Void, Never>?
+    @ObservationIgnored private var backgroundSave: Task<Void, Never>?
+    @ObservationIgnored private var saveGeneration = 0
     @ObservationIgnored nonisolated(unsafe) private var terminationObserver: NSObjectProtocol?
     @ObservationIgnored nonisolated(unsafe) private var resignObserver: NSObjectProtocol?
     @ObservationIgnored private var isTerminating = false
 
     private static let saveDelay: Duration = .milliseconds(500)
     private static let logger = Logger(subsystem: "com.hectortorrez.blink", category: "NotesStore")
+    private actor SaveWorker {
+        func save(_ snapshot: LibrarySnapshot, to storage: NotesFileStorage) throws {
+            try storage.save(snapshot)
+        }
+    }
+    @ObservationIgnored private let saveWorker = SaveWorker()
 
     init(notes: [Note] = [], storage: NotesFileStorage? = nil, now: @escaping () -> Date = Date.init) {
         self.now = now
@@ -73,7 +81,7 @@ final class NotesStore {
                 forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
             ) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    self?.saveNow()
+                    self?.saveInBackground()
                 }
             }
             scheduleSave()
@@ -476,11 +484,14 @@ final class NotesStore {
         scheduleSave()
     }
 
-    /// Writes any pending changes immediately.
+    /// Writes any pending changes immediately on the current actor.
     func saveNow() {
         pendingSave?.cancel()
         pendingSave = nil
+        backgroundSave?.cancel()
+        backgroundSave = nil
         guard let storage, !savesBlocked else { return }
+        saveGeneration += 1
         do {
             try storage.save(LibrarySnapshot(
                 workspaces: workspaces,
@@ -491,6 +502,39 @@ final class NotesStore {
         } catch {
             saveError = error.localizedDescription
             Self.logger.error("Failed to save notes: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// Serializes and writes the latest snapshot on a background actor so
+    /// typing and app switches stay responsive.
+    private func saveInBackground() {
+        pendingSave?.cancel()
+        pendingSave = nil
+        guard let storage, !savesBlocked else { return }
+        if isTerminating {
+            saveNow()
+            return
+        }
+
+        let snapshot = LibrarySnapshot(
+            workspaces: workspaces,
+            selectedWorkspaceID: selectedWorkspaceID,
+            trash: trash
+        )
+        saveGeneration += 1
+        let generation = saveGeneration
+        let worker = saveWorker
+
+        backgroundSave = Task { [weak self] in
+            do {
+                try await worker.save(snapshot, to: storage)
+                guard let self, self.saveGeneration == generation else { return }
+                self.saveError = nil
+            } catch {
+                guard let self, self.saveGeneration == generation else { return }
+                self.saveError = error.localizedDescription
+                Self.logger.error("Failed to save notes: \(error.localizedDescription, privacy: .public)")
+            }
         }
     }
 
@@ -519,7 +563,7 @@ final class NotesStore {
         pendingSave = Task { [weak self] in
             try? await Task.sleep(for: Self.saveDelay)
             guard !Task.isCancelled else { return }
-            self?.saveNow()
+            self?.saveInBackground()
         }
     }
 
