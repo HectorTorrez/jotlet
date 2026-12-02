@@ -124,7 +124,7 @@ final class RichTextController {
             return
         }
 
-        editParagraphs(actionName: "Heading") { storage, range in
+        editParagraphs(actionName: String(localized: "Heading")) { storage, range in
             self.enumerateParagraphs(in: range, storage: storage) { paragraph in
                 if let target {
                     storage.addAttribute(.blinkHeading, value: target.rawValue, range: paragraph)
@@ -171,7 +171,7 @@ final class RichTextController {
             nil
         }
 
-        editParagraphs(actionName: "List") { storage, range in
+        editParagraphs(actionName: String(localized: "List")) { storage, range in
             self.enumerateParagraphs(in: range, storage: storage) { paragraph in
                 let paragraphStyle = self.mutableParagraphStyle(at: paragraph, storage: storage)
                 let quoted = storage.attribute(.blinkBlockquote, at: paragraph.location, effectiveRange: nil) != nil
@@ -226,7 +226,7 @@ final class RichTextController {
             return
         }
 
-        editParagraphs(actionName: "Block Quote") { storage, range in
+        editParagraphs(actionName: String(localized: "Block Quote")) { storage, range in
             self.enumerateParagraphs(in: range, storage: storage) { paragraph in
                 let paragraphStyle = self.mutableParagraphStyle(at: paragraph, storage: storage)
                 let hasList = !paragraphStyle.textLists.isEmpty
@@ -253,7 +253,7 @@ final class RichTextController {
             alignment = value
             return
         }
-        editParagraphs(actionName: "Alignment") { storage, range in
+        editParagraphs(actionName: String(localized: "Alignment")) { storage, range in
             self.enumerateParagraphs(in: range, storage: storage) { paragraph in
                 let style = self.mutableParagraphStyle(at: paragraph, storage: storage)
                 style.alignment = value
@@ -265,7 +265,7 @@ final class RichTextController {
     /// Flips a task-list item between its unchecked box and its checkmark.
     func toggleChecklist() {
         guard isChecklist else { return }
-        editParagraphs(actionName: "Checklist") { storage, range in
+        editParagraphs(actionName: String(localized: "Checklist")) { storage, range in
             self.enumerateParagraphs(in: range, storage: storage) { paragraph in
                 let paragraphStyle = self.mutableParagraphStyle(at: paragraph, storage: storage)
                 guard let list = paragraphStyle.textLists.first,
@@ -296,7 +296,11 @@ final class RichTextController {
             return
         }
 
-        editParagraphs(actionName: delta > 0 ? "Increase Indent" : "Decrease Indent") { storage, range in
+        editParagraphs(
+            actionName: delta > 0
+                ? String(localized: "Increase Indent")
+                : String(localized: "Decrease Indent")
+        ) { storage, range in
             self.enumerateParagraphs(in: range, storage: storage) { paragraph in
                 let paragraphStyle = self.mutableParagraphStyle(at: paragraph, storage: storage)
                 let next = min(66, max(0, paragraphStyle.headIndent + delta))
@@ -316,18 +320,18 @@ final class RichTextController {
     // MARK: - Character styles
 
     func toggleBold() {
-        setTrait(.boldFontMask, applying: !isBold, actionName: "Bold")
+        setTrait(.boldFontMask, applying: !isBold, actionName: String(localized: "Bold"))
     }
 
     func toggleItalic() {
-        setTrait(.italicFontMask, applying: !isItalic, actionName: "Italic")
+        setTrait(.italicFontMask, applying: !isItalic, actionName: String(localized: "Italic"))
     }
 
     func toggleUnderline() {
         setCharacterAttribute(
             .underlineStyle,
             value: isUnderlined ? nil : NSUnderlineStyle.single.rawValue,
-            actionName: "Underline"
+            actionName: String(localized: "Underline")
         )
     }
 
@@ -335,14 +339,14 @@ final class RichTextController {
         setCharacterAttribute(
             .strikethroughStyle,
             value: isStruckThrough ? nil : NSUnderlineStyle.single.rawValue,
-            actionName: "Strikethrough"
+            actionName: String(localized: "Strikethrough")
         )
     }
 
     func toggleCode() {
         let applying = !isCode
         if hasSelection {
-            editSelection(actionName: "Code") { storage, range in
+            editSelection(actionName: String(localized: "Code")) { storage, range in
                 if applying {
                     storage.addAttribute(.blinkCode, value: true, range: range)
                 } else {
@@ -385,7 +389,7 @@ final class RichTextController {
 
         let range = hasSelection ? textView.selectedRange() : paragraphRange(in: storage)
         let paragraphs = (storage.string as NSString).paragraphRange(for: range)
-        applyEdit(in: range, undoRange: paragraphs, actionName: "Clear Formatting") { storage, range in
+        applyEdit(in: range, undoRange: paragraphs, actionName: String(localized: "Clear Formatting")) { storage, range in
             storage.setAttributes(base, range: range)
 
             let style = NSMutableParagraphStyle()
@@ -400,7 +404,9 @@ final class RichTextController {
     func applyLink(_ value: String?) -> Bool {
         guard hasSelection else { return false }
         let normalized = RichTextLink.normalized(value)
-        editSelection(actionName: normalized == nil ? "Remove Link" : "Link") { storage, range in
+        editSelection(
+            actionName: normalized == nil ? String(localized: "Remove Link") : String(localized: "Link")
+        ) { storage, range in
             if let normalized {
                 storage.addAttribute(.link, value: normalized, range: range)
             } else {

@@ -101,6 +101,46 @@
         }
       }
     },
+    "Blink couldn’t read %@: %@. Changes are not being saved to protect your data.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blink no pudo leer %1$@: %2$@. Los cambios no se guardan para proteger tus datos."
+          }
+        }
+      }
+    },
+    "Blink couldn’t read your notes file or move it aside. Changes are not being saved to protect your data.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blink no pudo leer tu archivo de notas ni moverlo. Los cambios no se guardan para proteger tus datos."
+          }
+        }
+      }
+    },
+    "Blink couldn’t read your notes file. The old file was moved to %@, and Blink started with a fresh note.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blink no pudo leer tu archivo de notas. El archivo anterior se movió a %@ y Blink inició con una nota nueva."
+          }
+        }
+      }
+    },
+    "Blink couldn’t save your notes: %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blink no pudo guardar tus notas: %@"
+          }
+        }
+      }
+    },
     "Block Quote": {
       "localizations": {
         "es": {
@@ -177,6 +217,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Revisar ortografía mientras escribes"
+          }
+        }
+      }
+    },
+    "Checklist": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lista de tareas"
+          }
+        }
+      }
+    },
+    "Choose Markdown, text, RTF, or HTML files.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige archivos Markdown, texto, RTF o HTML."
+          }
+        }
+      }
+    },
+    "Choose a folder for the exported Markdown files.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige una carpeta para los archivos Markdown exportados."
           }
         }
       }
@@ -267,6 +337,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Corregir ortografía automáticamente"
+          }
+        }
+      }
+    },
+    "Couldn’t complete the operation": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo completar la operación"
           }
         }
       }
@@ -461,6 +541,26 @@
         }
       }
     },
+    "Export": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exportar"
+          }
+        }
+      }
+    },
+    "Export All Notes": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exportar todas las notas"
+          }
+        }
+      }
+    },
     "Export All Notes…": {
       "localizations": {
         "es": {
@@ -471,12 +571,32 @@
         }
       }
     },
+    "Export Note": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exportar nota"
+          }
+        }
+      }
+    },
     "Export Note…": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Exportar nota…"
+          }
+        }
+      }
+    },
+    "Exported %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se exportó %@"
           }
         }
       }
@@ -571,6 +691,16 @@
         }
       }
     },
+    "Global shortcut": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atajo global"
+          }
+        }
+      }
+    },
     "Global shortcut: ⌃⌥B": {
       "localizations": {
         "es": {
@@ -651,12 +781,42 @@
         }
       }
     },
+    "Import": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importar"
+          }
+        }
+      }
+    },
+    "Import Notes": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importar notas"
+          }
+        }
+      }
+    },
     "Import Notes…": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Importar notas…"
+          }
+        }
+      }
+    },
+    "Imported %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se importó %@"
           }
         }
       }
@@ -747,6 +907,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Enlaces"
+          }
+        }
+      }
+    },
+    "List": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lista"
           }
         }
       }
@@ -941,6 +1111,16 @@
         }
       }
     },
+    "Off": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desactivado"
+          }
+        }
+      }
+    },
     "Opacity": {
       "localizations": {
         "es": {
@@ -1057,6 +1237,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Quitar"
+          }
+        }
+      }
+    },
+    "Remove Link": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar enlace"
           }
         }
       }
@@ -1251,6 +1441,16 @@
         }
       }
     },
+    "Shortcut unavailable — another app may already use it.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atajo no disponible — otra app podría estar usándolo."
+          }
+        }
+      }
+    },
     "Show Actions": {
       "localizations": {
         "es": {
@@ -1431,12 +1631,42 @@
         }
       }
     },
+    "There are no notes to export or import.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay notas para exportar o importar."
+          }
+        }
+      }
+    },
     "This cannot be undone.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Esto no se puede deshacer."
+          }
+        }
+      }
+    },
+    "This notes file was created by a newer version of Blink. Update Blink to open it.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este archivo de notas fue creado por una versión más reciente de Blink. Actualiza Blink para abrirlo."
+          }
+        }
+      }
+    },
+    "This permanently deletes %@.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esto elimina permanentemente %@."
           }
         }
       }
@@ -1647,6 +1877,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "espacios de trabajo"
+          }
+        }
+      }
+    },
+    "“%@” could not be read as a note.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo leer “%@” como una nota."
           }
         }
       }
