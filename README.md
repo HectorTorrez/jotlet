@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="assets/icon.png" width="128" height="128" alt="Blink icon">
+  <img src="assets/icon.png" width="128" height="128" alt="Jotlet icon">
 </p>
 
-<h1 align="center">Blink</h1>
+<h1 align="center">Jotlet</h1>
 
 <p align="center">A tiny, glassy, floating notes window for macOS. Open it, jot it down, get back to work.</p>
 
@@ -31,8 +31,8 @@
 
 **macOS integration**
 - Floating window with an optional always-on-top toggle.
-- Global `⌃⌥B` shortcut to show/hide Blink from anywhere.
-- Menu bar extra for Show Blink, New Note, Settings, and Quit.
+- Global `⌃⌥B` shortcut to show/hide Jotlet from anywhere.
+- Menu bar extra for Show Jotlet, New Note, Settings, and Quit.
 - Launch at login.
 - Window position and size persist across launches.
 
@@ -48,11 +48,11 @@
 
 ### Download
 
-1. Download `Blink.zip` from the [latest release](https://github.com/HectorTorrez/nook-notes/releases/latest).
-2. Unzip it and drag **Blink.app** into your **Applications** folder.
+1. Download `Jotlet.zip` from the [latest release](https://github.com/HectorTorrez/jotlet/releases/latest).
+2. Unzip it and drag **Jotlet.app** into your **Applications** folder.
 3. If macOS blocks an unnotarized build, either:
-   - Right-click **Blink.app** → **Open** → **Open**, or
-   - Run `xattr -dr com.apple.quarantine /Applications/Blink.app` in Terminal.
+   - Right-click **Jotlet.app** → **Open** → **Open**, or
+   - Run `xattr -dr com.apple.quarantine /Applications/Jotlet.app` in Terminal.
 
 Maintainers can produce a signed, notarized, and stapled build with
 [`RELEASING.md`](RELEASING.md).
@@ -62,32 +62,37 @@ Maintainers can produce a signed, notarized, and stapled build with
 Requires Xcode 26 or later.
 
 ```bash
-git clone https://github.com/HectorTorrez/nook-notes.git
-cd nook-notes
+git clone https://github.com/HectorTorrez/jotlet.git
+cd jotlet
 ./apps/macos/scripts/install.sh
 ```
 
-The script builds a Release version and copies it to `/Applications/Blink.app`.
+The script builds a Release version and copies it to `/Applications/Jotlet.app`.
 Set `INSTALL_DIR` to install somewhere else, for example
 `INSTALL_DIR=~/Applications ./apps/macos/scripts/install.sh`.
 
 ## Where your notes live
 
-Blink stores every workspace, note, and trash entry in:
+Jotlet stores every workspace, note, and trash entry in:
 
 ```
-~/Library/Application Support/Blink/notes.json
+~/Library/Application Support/Jotlet/notes.json
 ```
 
 Daily backups are written to:
 
 ```
-~/Library/Application Support/Blink/Backups/notes-YYYY-MM-DD.json
+~/Library/Application Support/Jotlet/Backups/notes-YYYY-MM-DD.json
 ```
 
-If the main file cannot be read, Blink moves it aside as
+If the main file cannot be read, Jotlet moves it aside as
 `notes.corrupt-<timestamp>.json` and tells you where it went. If it cannot even
 move the file, saving is blocked so nothing is overwritten.
+
+**Upgrading from Blink:** Jotlet was previously called Blink. On first launch it
+quits any running Blink, moves `~/Library/Application Support/Blink/` (notes and
+backups) to the Jotlet folder, and copies your settings over. The install script
+also removes the old `Blink.app`.
 
 ## Keyboard shortcuts
 
@@ -104,7 +109,7 @@ move the file, saving is blocked so nothing is overwritten.
 | Pin/unpin note | `⌥⌘P` |
 | Next/previous note | `⌥⌘↓` / `⌥⌘↑` |
 | Workspaces | `⇧⌘O` |
-| Show/hide Blink globally | `⌃⌥B` |
+| Show/hide Jotlet globally | `⌃⌥B` |
 | Bold / italic / underline | `⌘B` / `⌘I` / `⌘U` |
 | Strikethrough | `⇧⌘S` |
 | Heading 1/2/3 | `⌥⌘1` / `⌥⌘2` / `⌥⌘3` |
@@ -117,7 +122,7 @@ move the file, saving is blocked so nothing is overwritten.
 
 ## Development
 
-Open `apps/macos/Blink.xcodeproj` in Xcode and press **Run**.
+Open `apps/macos/Jotlet.xcodeproj` in Xcode and press **Run**.
 
 Run the unit tests locally before merging (there is no hosted CI gate):
 
@@ -137,7 +142,7 @@ swift apps/macos/scripts/generate-icon.swift
 To package a local release zip:
 
 ```bash
-./apps/macos/scripts/install.sh --zip   # writes apps/macos/dist/Blink.zip
+./apps/macos/scripts/install.sh --zip   # writes apps/macos/dist/Jotlet.zip
 ```
 
 For a signed, notarized, stapled release, see [`RELEASING.md`](RELEASING.md).
@@ -147,10 +152,10 @@ For a signed, notarized, stapled release, see [`RELEASING.md`](RELEASING.md).
 ```
 .
 ├── apps/
-│   ├── macos/          # Blink macOS app (SwiftUI + AppKit editor)
-│   │   ├── Blink/      # App sources, settings, editor, and assets
-│   │   ├── BlinkTests/ # Swift Testing coverage
-│   │   ├── Blink.xcodeproj
+│   ├── macos/          # Jotlet macOS app (SwiftUI + AppKit editor)
+│   │   ├── Jotlet/      # App sources, settings, editor, and assets
+│   │   ├── JotletTests/ # Swift Testing coverage
+│   │   ├── Jotlet.xcodeproj
 │   │   └── scripts/    # install, test, release, icon generation
 │   └── landing/        # Static landing page
 ├── assets/             # Shared brand assets

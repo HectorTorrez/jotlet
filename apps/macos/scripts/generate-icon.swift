@@ -1,5 +1,5 @@
 #!/usr/bin/env swift
-// Renders the Blink app icon and writes every size into AppIcon.appiconset.
+// Renders the Jotlet app icon and writes every size into AppIcon.appiconset.
 // Usage: swift apps/macos/scripts/generate-icon.swift
 
 import AppKit
@@ -117,7 +117,7 @@ func resized(_ source: NSBitmapImageRep, to pixels: Int) -> Data {
 
 let scriptDir = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
 let macosDir = scriptDir.deletingLastPathComponent()
-let iconset = macosDir.appendingPathComponent("Blink/Resources/Assets.xcassets/AppIcon.appiconset")
+let iconset = macosDir.appendingPathComponent("Jotlet/Resources/Assets.xcassets/AppIcon.appiconset")
 let repoAssets = macosDir.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("assets")
 try FileManager.default.createDirectory(at: iconset, withIntermediateDirectories: true)
 try FileManager.default.createDirectory(at: repoAssets, withIntermediateDirectories: true)

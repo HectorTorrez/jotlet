@@ -6,10 +6,10 @@ cd "$(dirname "$0")/.."
 
 DERIVED_DATA="${DERIVED_DATA:-build/DerivedData}"
 
-echo "Running Blink tests..."
+echo "Running Jotlet tests..."
 xcodebuild test \
-  -project Blink.xcodeproj \
-  -scheme Blink \
+  -project Jotlet.xcodeproj \
+  -scheme Jotlet \
   -destination 'platform=macOS' \
   -derivedDataPath "$DERIVED_DATA" \
   -quiet

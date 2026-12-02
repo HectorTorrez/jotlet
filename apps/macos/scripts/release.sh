@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Builds, signs, notarizes, and staples a distributable Blink.zip.
+# Builds, signs, notarizes, and staples a distributable Jotlet.zip.
 #
 # Required:
 #   DEVELOPER_ID_APPLICATION  e.g. "Developer ID Application: Name (TEAMID)"
 #   NOTARY_PROFILE            a keychain profile created with:
-#     xcrun notarytool store-credentials "blink-notary" \
+#     xcrun notarytool store-credentials "jotlet-notary" \
 #       --apple-id "you@example.com" --team-id "TEAMID" \
 #       --password "app-specific-password"
 #
@@ -13,7 +13,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-APP_NAME="Blink"
+APP_NAME="Jotlet"
 BUILD_DIR="build"
 APP="$BUILD_DIR/Build/Products/Release/$APP_NAME.app"
 DIST="dist"
@@ -32,8 +32,8 @@ fi
 
 echo "Building Release..."
 xcodebuild \
-  -project Blink.xcodeproj \
-  -scheme Blink \
+  -project Jotlet.xcodeproj \
+  -scheme Jotlet \
   -configuration Release \
   -destination 'generic/platform=macOS' \
   -derivedDataPath "$BUILD_DIR" \

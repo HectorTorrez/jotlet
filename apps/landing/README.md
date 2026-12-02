@@ -1,6 +1,6 @@
-# Blink landing page
+# Jotlet landing page
 
-A single-file, dependency-free landing page for Blink.
+A single-file, dependency-free landing page for Jotlet.
 
 ## Preview
 
@@ -22,5 +22,5 @@ the site root.
 The download buttons point at:
 
 ```
-https://github.com/HectorTorrez/nook-notes/releases/latest
+https://github.com/HectorTorrez/jotlet/releases/latest
 ```
