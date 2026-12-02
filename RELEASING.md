@@ -1,4 +1,4 @@
-# Releasing Blink
+# Releasing Jotlet
 
 Releases are built, signed, notarized, and stapled locally. There is no hosted
 CI/CD pipeline; run the test suite before you start.
@@ -17,7 +17,7 @@ an app-specific password for notarization.
 Store the notarization credentials once:
 
 ```bash
-xcrun notarytool store-credentials "blink-notary" \
+xcrun notarytool store-credentials "jotlet-notary" \
   --apple-id "you@example.com" \
   --team-id "YOUR_TEAM_ID" \
   --password "app-specific-password"
@@ -27,12 +27,12 @@ xcrun notarytool store-credentials "blink-notary" \
 
 ```bash
 DEVELOPER_ID_APPLICATION="Developer ID Application: Your Name (TEAMID)" \
-NOTARY_PROFILE="blink-notary" \
+NOTARY_PROFILE="jotlet-notary" \
 ./apps/macos/scripts/release.sh
 ```
 
 The script builds a Release app, signs it with the hardened runtime, creates
-`apps/macos/dist/Blink.zip`, submits it with `notarytool --wait`, staples the
+`apps/macos/dist/Jotlet.zip`, submits it with `notarytool --wait`, staples the
 ticket, and recreates the zip.
 
 If you prefer not to store a keychain profile, set `APPLE_ID`, `TEAM_ID`, and
@@ -40,13 +40,13 @@ If you prefer not to store a keychain profile, set `APPLE_ID`, `TEAM_ID`, and
 
 ## 4. Publish
 
-1. Bump `MARKETING_VERSION` in `apps/macos/Blink.xcodeproj/project.pbxproj`.
-2. Upload `apps/macos/dist/Blink.zip` to a GitHub release.
+1. Bump `MARKETING_VERSION` in `apps/macos/Jotlet.xcodeproj/project.pbxproj`.
+2. Upload `apps/macos/dist/Jotlet.zip` to a GitHub release.
 3. Paste the release notes and link the download from the landing page.
 
 ## Notes
 
 - `apps/macos/scripts/install.sh` is for local installs and does not notarize.
 - Ad-hoc or unnotarized builds trigger Gatekeeper on other Macs. Users can
-  right-click **Blink.app → Open** once, but a notarized release is preferred.
+  right-click **Jotlet.app → Open** once, but a notarized release is preferred.
 - The app uses the hardened runtime (`ENABLE_HARDENED_RUNTIME = YES`).
