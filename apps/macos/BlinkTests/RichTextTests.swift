@@ -395,6 +395,52 @@ struct RichTextTests {
         #expect(style.textLists.first?.markerFormat == .decimal)
     }
 
+    @Test
+    func removingHeadingClearsHeadingBold() throws {
+        let textView = makeTextView("Title")
+        let controller = RichTextController()
+        controller.baseFontSize = 16
+        controller.attach(textView)
+        controller.selectionDidChange()
+
+        controller.setHeading(.heading1)
+        #expect(isBold(0, in: textView))
+
+        controller.setHeading(.heading1)
+        #expect(isBold(0, in: textView) == false)
+        let storage = try #require(textView.textStorage)
+        let font = try #require(storage.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)
+        #expect(font.pointSize == 16)
+    }
+
+    @Test
+    func multiParagraphFormattingPreservesPerParagraphStyles() throws {
+        let textView = makeTextView("Bullet\nPlain")
+        let controller = RichTextController()
+        controller.baseFontSize = 16
+        controller.attach(textView)
+
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+        controller.selectionDidChange()
+        controller.setList(.bullet)
+
+        textView.setSelectedRange(NSRange(location: 0, length: (textView.string as NSString).length))
+        controller.selectionDidChange()
+        controller.setAlignment(.center)
+
+        let storage = try #require(textView.textStorage)
+        let firstStyle = try #require(
+            storage.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
+        )
+        let secondStyle = try #require(
+            storage.attribute(.paragraphStyle, at: 7, effectiveRange: nil) as? NSParagraphStyle
+        )
+        #expect(firstStyle.alignment == .center)
+        #expect(secondStyle.alignment == .center)
+        #expect(firstStyle.textLists.first?.markerFormat == .disc)
+        #expect(secondStyle.textLists.isEmpty)
+    }
+
     private func makeWindow() -> NSWindow {
         NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
