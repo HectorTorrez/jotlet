@@ -158,4 +158,46 @@ struct RichTextSanitizerTests {
         #expect(RichTextLink.normalized("   ") == nil)
         #expect(RichTextLink.normalized(nil) == nil)
     }
+
+    @Test
+    func linkNormalizationRejectsDisallowedSchemes() {
+        #expect(RichTextLink.normalized("javascript:alert(1)") == nil)
+        #expect(RichTextLink.normalized("file:///etc/passwd") == nil)
+        #expect(RichTextLink.normalized("data:text/html,hi") == nil)
+        #expect(RichTextLink.isAllowed(URL(string: "https://example.com")!))
+        #expect(RichTextLink.isAllowed(URL(string: "http://example.com")!))
+        #expect(RichTextLink.isAllowed(URL(string: "mailto:hi@example.com")!))
+        #expect(RichTextLink.isAllowed(URL(string: "file:///tmp/test")!) == false)
+    }
+
+    @Test
+    func htmlStrippingRemovesExternalResourcesWhileKeepingText() throws {
+        let html = """
+        <html>
+          <head>
+            <link rel="stylesheet" href="https://tracker.example/style.css">
+            <style>body { background: url(https://tracker.example/bg.png); }</style>
+            <script>fetch('https://tracker.example/ping')</script>
+          </head>
+          <body>
+            <p style="background-image: url('https://tracker.example/pixel.gif')">Hello <b>world</b></p>
+            <img src="https://tracker.example/pixel.png" alt="tracker">
+            <iframe src="https://tracker.example/frame"></iframe>
+          </body>
+        </html>
+        """
+
+        let cleaned = RichTextSanitizer.stripExternalResources(fromHTML: html)
+        #expect(!cleaned.contains("tracker.example"))
+        #expect(!cleaned.contains("<script"))
+        #expect(!cleaned.contains("<img"))
+        #expect(!cleaned.contains("<iframe"))
+        #expect(!cleaned.contains("<link"))
+
+        let parsed = try #require(
+            RichTextSanitizer.attributedString(fromHTMLData: Data(html.utf8))
+        )
+        let sanitized = RichTextSanitizer.sanitize(parsed, fontSize: 16, family: .system)
+        #expect(sanitized.string.contains("Hello world"))
+    }
 }

@@ -250,7 +250,7 @@ struct NotesTextEditor: NSViewRepresentable {
             default:
                 url = nil
             }
-            guard let url else { return false }
+            guard let url, RichTextLink.isAllowed(url) else { return false }
             NSWorkspace.shared.open(url)
             return true
         }
