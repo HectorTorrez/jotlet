@@ -65,6 +65,21 @@ struct MarkdownConverterTests {
     }
 
     @Test
+    func exportsTightListsAndConsecutiveBlockquotes() {
+        let attributed = NSMutableAttributedString()
+        append("One", to: attributed, attributes: [.font: regular], list: .disc)
+        appendNewline(to: attributed)
+        append("Two", to: attributed, attributes: [.font: regular], list: .disc)
+        appendNewline(to: attributed)
+        append("Line 1", to: attributed, attributes: [.font: regular, .blinkBlockquote: true], quote: true)
+        appendNewline(to: attributed)
+        append("Line 2", to: attributed, attributes: [.font: regular, .blinkBlockquote: true], quote: true)
+
+        let markdown = MarkdownConverter.markdown(from: attributed)
+        #expect(markdown == "- One\n- Two\n\n> Line 1\n> Line 2")
+    }
+
+    @Test
     func copyWritesPlainRichAndMarkdownPayloads() throws {
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("BlinkTests-\(UUID().uuidString)"))
         let rich = NSMutableAttributedString(
