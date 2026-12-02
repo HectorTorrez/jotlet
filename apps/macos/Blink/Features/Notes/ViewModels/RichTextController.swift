@@ -106,7 +106,7 @@ final class RichTextController {
             } else {
                 attributes.removeValue(forKey: .blinkHeading)
             }
-            attributes[.font] = font(for: attributes)
+            attributes[.font] = font(for: attributes, forceBold: target != nil, clearBold: target == nil)
 
             let paragraphStyle = NSMutableParagraphStyle()
             if let existing = attributes[.paragraphStyle] as? NSParagraphStyle {
@@ -125,15 +125,17 @@ final class RichTextController {
         }
 
         editParagraphs(actionName: "Heading") { storage, range in
-            if let target {
-                storage.addAttribute(.blinkHeading, value: target.rawValue, range: range)
-            } else {
-                storage.removeAttribute(.blinkHeading, range: range)
+            self.enumerateParagraphs(in: range, storage: storage) { paragraph in
+                if let target {
+                    storage.addAttribute(.blinkHeading, value: target.rawValue, range: paragraph)
+                } else {
+                    storage.removeAttribute(.blinkHeading, range: paragraph)
+                }
+                let style = self.mutableParagraphStyle(at: paragraph, storage: storage)
+                self.applyHeadingSpacing(target, to: style)
+                storage.addAttribute(.paragraphStyle, value: style, range: paragraph)
+                self.rewriteFonts(in: paragraph, storage: storage, clearBold: target == nil)
             }
-            let style = self.mutableParagraphStyle(at: range, storage: storage)
-            self.applyHeadingSpacing(target, to: style)
-            storage.addAttribute(.paragraphStyle, value: style, range: range)
-            self.rewriteFonts(in: range, storage: storage)
         }
     }
 
@@ -159,18 +161,33 @@ final class RichTextController {
             return
         }
 
-        editParagraphs(actionName: "List") { storage, range in
-            let paragraphStyle = self.mutableParagraphStyle(at: range, storage: storage)
-            let quoted = storage.attribute(.blinkBlockquote, at: range.location, effectiveRange: nil) != nil
-            if let target {
+        let sharedList: NSTextList? = if let target, target != .task {
+            {
                 let list = NSTextList(markerFormat: target.markerFormat, options: 0)
                 list.startingItemNumber = 1
-                paragraphStyle.textLists = [list]
-            } else {
-                paragraphStyle.textLists = []
+                return list
+            }()
+        } else {
+            nil
+        }
+
+        editParagraphs(actionName: "List") { storage, range in
+            self.enumerateParagraphs(in: range, storage: storage) { paragraph in
+                let paragraphStyle = self.mutableParagraphStyle(at: paragraph, storage: storage)
+                let quoted = storage.attribute(.blinkBlockquote, at: paragraph.location, effectiveRange: nil) != nil
+                if let target {
+                    let list = sharedList ?? {
+                        let taskList = NSTextList(markerFormat: target.markerFormat, options: 0)
+                        taskList.startingItemNumber = 1
+                        return taskList
+                    }()
+                    paragraphStyle.textLists = [list]
+                } else {
+                    paragraphStyle.textLists = []
+                }
+                self.applyIndentation(to: paragraphStyle, list: target != nil, quote: quoted)
+                storage.addAttribute(.paragraphStyle, value: paragraphStyle, range: paragraph)
             }
-            self.applyIndentation(to: paragraphStyle, list: target != nil, quote: quoted)
-            storage.addAttribute(.paragraphStyle, value: paragraphStyle, range: range)
         }
     }
 
@@ -210,20 +227,22 @@ final class RichTextController {
         }
 
         editParagraphs(actionName: "Block Quote") { storage, range in
-            let paragraphStyle = self.mutableParagraphStyle(at: range, storage: storage)
-            let hasList = !paragraphStyle.textLists.isEmpty
-            if applying {
-                storage.addAttribute(.blinkBlockquote, value: true, range: range)
-            } else {
-                storage.removeAttribute(.blinkBlockquote, range: range)
+            self.enumerateParagraphs(in: range, storage: storage) { paragraph in
+                let paragraphStyle = self.mutableParagraphStyle(at: paragraph, storage: storage)
+                let hasList = !paragraphStyle.textLists.isEmpty
+                if applying {
+                    storage.addAttribute(.blinkBlockquote, value: true, range: paragraph)
+                } else {
+                    storage.removeAttribute(.blinkBlockquote, range: paragraph)
+                }
+                storage.addAttribute(
+                    .foregroundColor,
+                    value: applying ? RichTextStyle.quoteColor : NSColor.labelColor,
+                    range: paragraph
+                )
+                self.applyIndentation(to: paragraphStyle, list: hasList, quote: applying)
+                storage.addAttribute(.paragraphStyle, value: paragraphStyle, range: paragraph)
             }
-            storage.addAttribute(
-                .foregroundColor,
-                value: applying ? RichTextStyle.quoteColor : NSColor.labelColor,
-                range: range
-            )
-            self.applyIndentation(to: paragraphStyle, list: hasList, quote: applying)
-            storage.addAttribute(.paragraphStyle, value: paragraphStyle, range: range)
         }
     }
 
@@ -235,9 +254,11 @@ final class RichTextController {
             return
         }
         editParagraphs(actionName: "Alignment") { storage, range in
-            let style = self.mutableParagraphStyle(at: range, storage: storage)
-            style.alignment = value
-            storage.addAttribute(.paragraphStyle, value: style, range: range)
+            self.enumerateParagraphs(in: range, storage: storage) { paragraph in
+                let style = self.mutableParagraphStyle(at: paragraph, storage: storage)
+                style.alignment = value
+                storage.addAttribute(.paragraphStyle, value: style, range: paragraph)
+            }
         }
     }
 
@@ -245,14 +266,16 @@ final class RichTextController {
     func toggleChecklist() {
         guard isChecklist else { return }
         editParagraphs(actionName: "Checklist") { storage, range in
-            let paragraphStyle = self.mutableParagraphStyle(at: range, storage: storage)
-            guard let list = paragraphStyle.textLists.first,
-                  list.markerFormat == .box || list.markerFormat == .check else { return }
-            let marker: NSTextList.MarkerFormat = list.markerFormat == .check ? .box : .check
-            let replacement = NSTextList(markerFormat: marker, options: 0)
-            replacement.startingItemNumber = list.startingItemNumber
-            paragraphStyle.textLists = [replacement]
-            storage.addAttribute(.paragraphStyle, value: paragraphStyle, range: range)
+            self.enumerateParagraphs(in: range, storage: storage) { paragraph in
+                let paragraphStyle = self.mutableParagraphStyle(at: paragraph, storage: storage)
+                guard let list = paragraphStyle.textLists.first,
+                      list.markerFormat == .box || list.markerFormat == .check else { return }
+                let marker: NSTextList.MarkerFormat = list.markerFormat == .check ? .box : .check
+                let replacement = NSTextList(markerFormat: marker, options: 0)
+                replacement.startingItemNumber = list.startingItemNumber
+                paragraphStyle.textLists = [replacement]
+                storage.addAttribute(.paragraphStyle, value: paragraphStyle, range: paragraph)
+            }
         }
     }
 
@@ -274,17 +297,19 @@ final class RichTextController {
         }
 
         editParagraphs(actionName: delta > 0 ? "Increase Indent" : "Decrease Indent") { storage, range in
-            let paragraphStyle = self.mutableParagraphStyle(at: range, storage: storage)
-            let next = min(66, max(0, paragraphStyle.headIndent + delta))
-            let applied = next - paragraphStyle.headIndent
-            guard applied != 0 else { return }
-            paragraphStyle.headIndent = next
-            paragraphStyle.firstLineHeadIndent = max(
-                0,
-                paragraphStyle.firstLineHeadIndent + applied
-            )
-            paragraphStyle.tabStops = [NSTextTab(textAlignment: .left, location: next)]
-            storage.addAttribute(.paragraphStyle, value: paragraphStyle, range: range)
+            self.enumerateParagraphs(in: range, storage: storage) { paragraph in
+                let paragraphStyle = self.mutableParagraphStyle(at: paragraph, storage: storage)
+                let next = min(66, max(0, paragraphStyle.headIndent + delta))
+                let applied = next - paragraphStyle.headIndent
+                guard applied != 0 else { return }
+                paragraphStyle.headIndent = next
+                paragraphStyle.firstLineHeadIndent = max(
+                    0,
+                    paragraphStyle.firstLineHeadIndent + applied
+                )
+                paragraphStyle.tabStops = [NSTextTab(textAlignment: .left, location: next)]
+                storage.addAttribute(.paragraphStyle, value: paragraphStyle, range: paragraph)
+            }
         }
     }
 
@@ -497,7 +522,11 @@ final class RichTextController {
 
     /// Recomputes every run's font and presentation from its heading, code,
     /// quote and trait flags.
-    private func rewriteFonts(in range: NSRange, storage: NSTextStorage) {
+    private func rewriteFonts(
+        in range: NSRange,
+        storage: NSTextStorage,
+        clearBold: Bool = false
+    ) {
         var fontUpdates: [(NSRange, NSFont)] = []
         var colorUpdates: [(NSRange, NSColor)] = []
         var backgroundUpdates: [(NSRange, NSColor?)] = []
@@ -507,12 +536,13 @@ final class RichTextController {
             let level = (attributes[.blinkHeading] as? Int).flatMap(HeadingLevel.init(rawValue:))
             let isCode = attributes[.blinkCode] != nil
             let isQuote = attributes[.blinkBlockquote] != nil
+            let isBold = level != nil || (!clearBold && traits.contains(.boldFontMask))
 
             fontUpdates.append((
                 subrange,
                 RichTextFont.make(
                     size: self.normalizedSize(for: attributes),
-                    bold: level != nil || traits.contains(.boldFontMask),
+                    bold: isBold,
                     italic: traits.contains(.italicFontMask),
                     code: isCode,
                     family: self.fontFamily
@@ -607,6 +637,22 @@ final class RichTextController {
         }
     }
 
+    private func enumerateParagraphs(
+        in range: NSRange,
+        storage: NSTextStorage,
+        _ body: (NSRange) -> Void
+    ) {
+        let text = storage.string as NSString
+        let end = min(NSMaxRange(range), storage.length)
+        var location = min(max(0, range.location), end)
+        while location < end {
+            let paragraph = text.paragraphRange(for: NSRange(location: location, length: 0))
+            guard paragraph.length > 0 else { break }
+            body(paragraph)
+            location = NSMaxRange(paragraph)
+        }
+    }
+
     private func paragraphRange(in storage: NSTextStorage) -> NSRange {
         let selection = textView?.selectedRange() ?? NSRange()
         let length = storage.length
@@ -696,11 +742,16 @@ final class RichTextController {
         return normalized
     }
 
-    private func font(for attributes: [NSAttributedString.Key: Any]) -> NSFont {
+    private func font(
+        for attributes: [NSAttributedString.Key: Any],
+        forceBold: Bool = false,
+        clearBold: Bool = false
+    ) -> NSFont {
         let traits = (attributes[.font] as? NSFont).map { NSFontManager.shared.traits(of: $0) } ?? []
+        let bold = forceBold || (!clearBold && traits.contains(.boldFontMask))
         return RichTextFont.make(
             size: normalizedSize(for: attributes),
-            bold: traits.contains(.boldFontMask),
+            bold: bold,
             italic: traits.contains(.italicFontMask),
             code: attributes[.blinkCode] != nil,
             family: fontFamily
@@ -754,7 +805,10 @@ final class RichTextController {
         if let restored = RichTextCoding.attributedString(from: data) {
             textView.textStorage?.setAttributedString(restored)
         }
-        textView.setSelectedRange(selection)
+        let length = textView.textStorage?.length ?? 0
+        let clampedLocation = min(max(0, selection.location), length)
+        let clampedLength = min(max(0, selection.length), length - clampedLocation)
+        textView.setSelectedRange(NSRange(location: clampedLocation, length: clampedLength))
         textView.didChangeText()
     }
 

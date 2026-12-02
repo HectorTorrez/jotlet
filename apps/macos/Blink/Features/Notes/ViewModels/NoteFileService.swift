@@ -171,8 +171,25 @@ enum NoteFileService {
         }
         return NSAttributedString(
             string: note.content,
-            attributes: NotesTextEditor.baseAttributes(fontSize: 16)
+            attributes: NotesTextEditor.baseAttributes(
+                fontSize: preferredFontSize(),
+                family: preferredFontFamily()
+            )
         )
+    }
+
+    static func preferredFontSize(from defaults: UserDefaults = .standard) -> CGFloat {
+        let stored = defaults.double(forKey: "fontSize")
+        guard stored > 0 else { return 16 }
+        return CGFloat(min(28, max(12, stored)))
+    }
+
+    static func preferredFontFamily(from defaults: UserDefaults = .standard) -> EditorFontFamily {
+        guard let raw = defaults.string(forKey: EditorSettings.fontFamilyKey),
+              let family = EditorFontFamily(rawValue: raw) else {
+            return .system
+        }
+        return family
     }
 
     private static func uniqueURL(
@@ -251,7 +268,11 @@ enum NoteFileActions {
 
         guard panel.runModal() == .OK else { return }
         do {
-            let notes = try NoteFileService.importNotes(from: panel.urls)
+            let notes = try NoteFileService.importNotes(
+                from: panel.urls,
+                fontSize: NoteFileService.preferredFontSize(),
+                family: NoteFileService.preferredFontFamily()
+            )
             store.importNotes(notes)
             let alert = NSAlert()
             alert.messageText = "Imported \(notes.count) note\(notes.count == 1 ? "" : "s")"
