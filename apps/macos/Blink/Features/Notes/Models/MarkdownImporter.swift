@@ -21,10 +21,46 @@ enum MarkdownImporter {
         var sharedList: NSTextList?
         var sharedListKind: ListStyle?
         var sharedListLevel = 0
+        var inCodeFence = false
 
-        for (index, line) in lines.enumerated() {
-            let block = Block(line: line)
+        var outputEntries: [(isCodeLine: Bool, block: Block, raw: String)] = []
+        for line in lines {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("```") {
+                inCodeFence.toggle()
+                continue
+            }
+            if inCodeFence {
+                outputEntries.append((true, Block(), line))
+            } else {
+                outputEntries.append((false, Block(line: line), line))
+            }
+        }
+
+        for (index, entry) in outputEntries.enumerated() {
             let lineStart = result.length
+            let block = entry.block
+
+            if entry.isCodeLine {
+                sharedList = nil
+                sharedListKind = nil
+                var codeAttributes = NotesTextEditor.baseAttributes(fontSize: fontSize, family: family)
+                codeAttributes[.font] = RichTextFont.make(
+                    size: fontSize,
+                    bold: false,
+                    italic: false,
+                    code: true,
+                    family: family
+                )
+                codeAttributes[.backgroundColor] = RichTextStyle.codeBackground
+                codeAttributes[.blinkCode] = true
+                result.append(NSAttributedString(string: entry.raw, attributes: codeAttributes))
+                if index < outputEntries.count - 1 {
+                    result.append(NSAttributedString(string: "\n", attributes: codeAttributes))
+                }
+                continue
+            }
+
             let base = baseAttributes(for: block, fontSize: fontSize, family: family)
 
             let list: NSTextList?
@@ -81,14 +117,14 @@ enum MarkdownImporter {
                 if run.styles.contains(.underline) {
                     attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
                 }
-                if let link = run.link {
+                if let link = run.link.flatMap(RichTextLink.normalized) {
                     attributes[.link] = link
                 }
 
                 result.append(NSAttributedString(string: run.text, attributes: attributes))
             }
 
-            if index < lines.count - 1 {
+            if index < outputEntries.count - 1 {
                 result.append(NSAttributedString(string: "\n", attributes: base))
             }
 
@@ -120,6 +156,8 @@ enum MarkdownImporter {
         var isChecked = false
         var isQuote = false
         var level = 0
+
+        init() {}
 
         init(line: String) {
             var text = line
@@ -259,12 +297,16 @@ enum MarkdownImporter {
     }
 
     private static let inlineRegex = try? NSRegularExpression(
-        pattern: #"(\*\*|__)(.+?)\1|(\*|_)(.+?)\3|`([^`]+)`|~~(.+?)~~|\[([^\]]+)\]\(([^)]+)\)|<u>(.+?)</u>"#
+        pattern: #"``(.+?)``|`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)|\*\*\*(.+?)\*\*\*|(?<![\p{L}\p{N}])___(.+?)___(?![\p{L}\p{N}])|\*\*(.+?)\*\*|(?<![\p{L}\p{N}])__(.+?)__(?![\p{L}\p{N}])|\*(.+?)\*|(?<![\p{L}\p{N}])_(.+?)_(?![\p{L}\p{N}])|~~(.+?)~~|<u>(.+?)</u>"#
     )
 
-    private static func inlineRuns(in string: String) -> [InlineRun] {
+    private static func inlineRuns(
+        in string: String,
+        inheritedStyles: InlineStyles = [],
+        inheritedLink: String? = nil
+    ) -> [InlineRun] {
         guard let regex = inlineRegex else {
-            return [InlineRun(text: unescaped(string))]
+            return [InlineRun(text: unescaped(string), styles: inheritedStyles, link: inheritedLink)]
         }
 
         let nsString = string as NSString
@@ -279,39 +321,91 @@ enum MarkdownImporter {
                 runs.append(InlineRun(
                     text: unescaped(nsString.substring(
                         with: NSRange(location: cursor, length: match.range.location - cursor)
-                    ))
+                    )),
+                    styles: inheritedStyles,
+                    link: inheritedLink
                 ))
             }
 
-            if match.range(at: 2).location != NSNotFound {
+            if match.range(at: 1).location != NSNotFound {
+                var codeText = nsString.substring(with: match.range(at: 1))
+                if codeText.hasPrefix(" "), codeText.hasSuffix(" "), codeText.count >= 2 {
+                    codeText = String(codeText.dropFirst().dropLast())
+                }
                 runs.append(InlineRun(
-                    text: unescaped(nsString.substring(with: match.range(at: 2))),
-                    styles: .bold
+                    text: codeText,
+                    styles: inheritedStyles.union(.code),
+                    link: inheritedLink
                 ))
-            } else if match.range(at: 4).location != NSNotFound {
+            } else if match.range(at: 2).location != NSNotFound {
                 runs.append(InlineRun(
-                    text: unescaped(nsString.substring(with: match.range(at: 4))),
-                    styles: .italic
+                    text: nsString.substring(with: match.range(at: 2)),
+                    styles: inheritedStyles.union(.code),
+                    link: inheritedLink
+                ))
+            } else if match.range(at: 3).location != NSNotFound {
+                let inner = nsString.substring(with: match.range(at: 3))
+                let url = nsString.substring(with: match.range(at: 4))
+                runs.append(contentsOf: inlineRuns(
+                    in: inner,
+                    inheritedStyles: inheritedStyles,
+                    inheritedLink: url
                 ))
             } else if match.range(at: 5).location != NSNotFound {
-                runs.append(InlineRun(
-                    text: nsString.substring(with: match.range(at: 5)),
-                    styles: .code
+                let inner = nsString.substring(with: match.range(at: 5))
+                runs.append(contentsOf: inlineRuns(
+                    in: inner,
+                    inheritedStyles: inheritedStyles.union([.bold, .italic]),
+                    inheritedLink: inheritedLink
                 ))
             } else if match.range(at: 6).location != NSNotFound {
-                runs.append(InlineRun(
-                    text: unescaped(nsString.substring(with: match.range(at: 6))),
-                    styles: .strikeThrough
+                let inner = nsString.substring(with: match.range(at: 6))
+                runs.append(contentsOf: inlineRuns(
+                    in: inner,
+                    inheritedStyles: inheritedStyles.union([.bold, .italic]),
+                    inheritedLink: inheritedLink
                 ))
             } else if match.range(at: 7).location != NSNotFound {
-                runs.append(InlineRun(
-                    text: unescaped(nsString.substring(with: match.range(at: 7))),
-                    link: nsString.substring(with: match.range(at: 8))
+                let inner = nsString.substring(with: match.range(at: 7))
+                runs.append(contentsOf: inlineRuns(
+                    in: inner,
+                    inheritedStyles: inheritedStyles.union(.bold),
+                    inheritedLink: inheritedLink
+                ))
+            } else if match.range(at: 8).location != NSNotFound {
+                let inner = nsString.substring(with: match.range(at: 8))
+                runs.append(contentsOf: inlineRuns(
+                    in: inner,
+                    inheritedStyles: inheritedStyles.union(.bold),
+                    inheritedLink: inheritedLink
                 ))
             } else if match.range(at: 9).location != NSNotFound {
-                runs.append(InlineRun(
-                    text: unescaped(nsString.substring(with: match.range(at: 9))),
-                    styles: .underline
+                let inner = nsString.substring(with: match.range(at: 9))
+                runs.append(contentsOf: inlineRuns(
+                    in: inner,
+                    inheritedStyles: inheritedStyles.union(.italic),
+                    inheritedLink: inheritedLink
+                ))
+            } else if match.range(at: 10).location != NSNotFound {
+                let inner = nsString.substring(with: match.range(at: 10))
+                runs.append(contentsOf: inlineRuns(
+                    in: inner,
+                    inheritedStyles: inheritedStyles.union(.italic),
+                    inheritedLink: inheritedLink
+                ))
+            } else if match.range(at: 11).location != NSNotFound {
+                let inner = nsString.substring(with: match.range(at: 11))
+                runs.append(contentsOf: inlineRuns(
+                    in: inner,
+                    inheritedStyles: inheritedStyles.union(.strikeThrough),
+                    inheritedLink: inheritedLink
+                ))
+            } else if match.range(at: 12).location != NSNotFound {
+                let inner = nsString.substring(with: match.range(at: 12))
+                runs.append(contentsOf: inlineRuns(
+                    in: inner,
+                    inheritedStyles: inheritedStyles.union(.underline),
+                    inheritedLink: inheritedLink
                 ))
             }
 
@@ -319,7 +413,11 @@ enum MarkdownImporter {
         }
 
         if cursor < nsString.length {
-            runs.append(InlineRun(text: unescaped(nsString.substring(from: cursor))))
+            runs.append(InlineRun(
+                text: unescaped(nsString.substring(from: cursor)),
+                styles: inheritedStyles,
+                link: inheritedLink
+            ))
         }
         return runs
     }

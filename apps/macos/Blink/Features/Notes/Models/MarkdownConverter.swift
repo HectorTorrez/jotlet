@@ -11,13 +11,19 @@ enum MarkdownConverter {
         return markdown(from: attributed)
     }
 
+    private enum BlockKind {
+        case list
+        case quote
+        case other
+    }
+
     static func markdown(from attributed: NSAttributedString) -> String {
         guard attributed.length > 0 else { return "" }
 
         let text = attributed.string as NSString
-        var blocks: [String] = []
+        var blocks: [(kind: BlockKind, line: String)] = []
         var location = 0
-        var orderedItem = 0
+        var orderedCounters: [Int: Int] = [:]
 
         while location < text.length {
             let paragraph = text.paragraphRange(for: NSRange(location: location, length: 0))
@@ -43,29 +49,36 @@ enum MarkdownConverter {
             )
 
             var prefix = ""
+            let kind: BlockKind
             if let level {
                 prefix = String(repeating: "#", count: level.rawValue) + " "
-                orderedItem = 0
+                orderedCounters.removeAll()
+                kind = isQuote ? .quote : .other
             } else if let list {
+                let quoteIndent: CGFloat = isQuote ? 16 : 0
+                let extraIndent = max(0, Int((((style?.headIndent ?? 22) - quoteIndent - 22) / 22).rounded()))
                 switch list.markerFormat {
                 case .decimal:
-                    orderedItem += 1
-                    prefix = "\(orderedItem). "
+                    orderedCounters = orderedCounters.filter { $0.key <= extraIndent }
+                    let nextNumber = (orderedCounters[extraIndent] ?? 0) + 1
+                    orderedCounters[extraIndent] = nextNumber
+                    prefix = "\(nextNumber). "
                 case .box:
                     prefix = "- [ ] "
-                    orderedItem = 0
+                    orderedCounters.removeAll()
                 case .check:
                     prefix = "- [x] "
-                    orderedItem = 0
+                    orderedCounters.removeAll()
                 default:
                     prefix = "- "
-                    orderedItem = 0
+                    orderedCounters.removeAll()
                 }
 
-                let extraIndent = max(0, Int(((style?.headIndent ?? 22) - 22) / 22))
                 prefix = String(repeating: "    ", count: extraIndent) + prefix
+                kind = isQuote ? .quote : .list
             } else {
-                orderedItem = 0
+                orderedCounters.removeAll()
+                kind = isQuote ? .quote : .other
             }
 
             if isQuote {
@@ -76,11 +89,21 @@ enum MarkdownConverter {
             if prefix.isEmpty {
                 line = escapingLeadingBlockMarker(line)
             }
-            blocks.append(line)
+            blocks.append((kind: kind, line: line))
             location = NSMaxRange(paragraph)
         }
 
-        return blocks.joined(separator: "\n\n")
+        var result = ""
+        for (index, block) in blocks.enumerated() {
+            if index > 0 {
+                let previousKind = blocks[index - 1].kind
+                let tight = (previousKind == .list && block.kind == .list)
+                    || (previousKind == .quote && block.kind == .quote)
+                result.append(tight ? "\n" : "\n\n")
+            }
+            result.append(block.line)
+        }
+        return result
     }
 
     private static func inlineMarkdown(

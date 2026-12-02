@@ -82,6 +82,48 @@ struct MarkdownImporterTests {
         #expect(attributed.attribute(.blinkHeading, at: 0, effectiveRange: nil) == nil)
     }
 
+    @Test
+    func parsesNestedInlineStylesAndPreservesSnakeCase() throws {
+        let source = "***both*** and [**bold link**](https://example.com) and my_var_name"
+        let attributed = MarkdownImporter.attributedString(from: source)
+        let text = attributed.string as NSString
+
+        #expect(attributed.string == "both and bold link and my_var_name")
+
+        let bothFont = try #require(
+            attributed.attribute(.font, at: text.range(of: "both").location, effectiveRange: nil) as? NSFont
+        )
+        let bothTraits = NSFontManager.shared.traits(of: bothFont)
+        #expect(bothTraits.contains(.boldFontMask))
+        #expect(bothTraits.contains(.italicFontMask))
+
+        let linkIndex = text.range(of: "bold link").location
+        let linkFont = try #require(attributed.attribute(.font, at: linkIndex, effectiveRange: nil) as? NSFont)
+        #expect(NSFontManager.shared.traits(of: linkFont).contains(.boldFontMask))
+        #expect(attributed.attribute(.link, at: linkIndex, effectiveRange: nil) as? String == "https://example.com")
+
+        let varIndex = text.range(of: "var").location
+        let varFont = try #require(attributed.attribute(.font, at: varIndex, effectiveRange: nil) as? NSFont)
+        #expect(NSFontManager.shared.traits(of: varFont).contains(.italicFontMask) == false)
+    }
+
+    @Test
+    func parsesFencedCodeBlocksAsCode() {
+        let source = """
+        Intro
+        ```swift
+        let a_b = **not_bold**
+        ```
+        Outro
+        """
+        let attributed = MarkdownImporter.attributedString(from: source)
+        let text = attributed.string as NSString
+
+        #expect(attributed.string == "Intro\nlet a_b = **not_bold**\nOutro")
+        let codeIndex = text.range(of: "let a_b").location
+        #expect(attributed.attribute(.blinkCode, at: codeIndex, effectiveRange: nil) as? Bool == true)
+    }
+
     private func paragraphStyle(
         at index: Int,
         in attributed: NSAttributedString
