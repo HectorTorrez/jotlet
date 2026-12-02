@@ -137,15 +137,26 @@ enum RichTextStyle {
     }
 }
 
-/// Normalizes link text so links always have a scheme.
+/// Normalizes link text so links always have a safe, supported scheme.
 enum RichTextLink {
+    private static let allowedSchemes: Set<String> = ["http", "https", "mailto"]
+
+    static func isAllowed(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased() else { return false }
+        return allowedSchemes.contains(scheme)
+    }
+
     static func normalized(_ value: String?) -> String? {
         guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines),
               !trimmed.isEmpty else { return nil }
-        if let url = URL(string: trimmed), url.scheme != nil {
-            return trimmed
+        if let url = URL(string: trimmed), let scheme = url.scheme {
+            return allowedSchemes.contains(scheme.lowercased()) ? trimmed : nil
         }
-        return "https://\(trimmed)"
+        guard let fallback = URL(string: "https://\(trimmed)"),
+              isAllowed(fallback) else {
+            return nil
+        }
+        return fallback.absoluteString
     }
 }
 

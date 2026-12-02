@@ -30,16 +30,48 @@ enum RichTextSanitizer {
         }
 
         if let data = pasteboard.data(forType: .html),
-           let attributed = try? NSAttributedString(
-               data: data,
-               options: [.documentType: NSAttributedString.DocumentType.html],
-               documentAttributes: nil
-           ) {
+           let attributed = attributedString(fromHTMLData: data) {
             return sanitize(attributed, fontSize: fontSize, family: family)
         }
 
         return nil
     }
+
+    /// Parses HTML after stripping tags and CSS `url(...)` references that could
+    /// trigger network requests or script execution inside AppKit's HTML importer.
+    static func attributedString(fromHTMLData data: Data) -> NSAttributedString? {
+        let html = String(data: data, encoding: .utf8)
+            ?? String(data: data, encoding: .isoLatin1)
+        guard let html else { return nil }
+        let cleaned = stripExternalResources(fromHTML: html)
+        guard let cleanedData = cleaned.data(using: .utf8) else { return nil }
+        return try? NSAttributedString(
+            data: cleanedData,
+            options: [
+                .documentType: NSAttributedString.DocumentType.html,
+                .characterEncoding: String.Encoding.utf8.rawValue,
+            ],
+            documentAttributes: nil
+        )
+    }
+
+    static func stripExternalResources(fromHTML html: String) -> String {
+        var result = html
+        for regex in externalResourcePatterns {
+            let range = NSRange(result.startIndex..., in: result)
+            result = regex.stringByReplacingMatches(in: result, range: range, withTemplate: "")
+        }
+        return result
+    }
+
+    private static let externalResourcePatterns: [NSRegularExpression] = [
+        // Paired tags whose contents can load external assets or execute scripts.
+        #"(?is)<(script|style|iframe|object|embed|video|audio|picture|svg|noscript)\b[^>]*>.*?</\1>"#,
+        // Void/self-closing tags that reference external URLs.
+        #"(?is)<(img|link|source|embed|iframe|meta|base)\b[^>]*/?>"#,
+        // Inline style attributes containing url(...) references.
+        #"(?is)\s+style\s*=\s*(?:"[^"]*url\s*\([^"]*"|'[^']*url\s*\([^']*')"#,
+    ].compactMap { try? NSRegularExpression(pattern: $0) }
 
     static func sanitize(
         _ source: NSAttributedString,

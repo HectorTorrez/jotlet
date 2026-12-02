@@ -98,11 +98,7 @@ enum NoteFileService {
                 )
             case "html", "htm":
                 let data = try Data(contentsOf: url)
-                guard let parsed = try? NSAttributedString(
-                    data: data,
-                    options: [.documentType: NSAttributedString.DocumentType.html],
-                    documentAttributes: nil
-                ) else {
+                guard let parsed = RichTextSanitizer.attributedString(fromHTMLData: data) else {
                     throw NoteFileError.unreadableFile(url.lastPathComponent)
                 }
                 attributed = RichTextSanitizer.sanitize(
