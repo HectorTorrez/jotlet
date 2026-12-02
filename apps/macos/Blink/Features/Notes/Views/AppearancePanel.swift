@@ -55,6 +55,7 @@ struct AppearancePanel: View {
             }
             Slider(value: $backgroundOpacity, in: 0...1)
                 .controlSize(.small)
+                .pointerCursor()
                 .accessibilityLabel("Background opacity")
             HStack {
                 Text("Glass")

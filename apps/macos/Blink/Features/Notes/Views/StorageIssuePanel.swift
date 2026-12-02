@@ -34,6 +34,7 @@ struct StorageIssuePanel: View {
                     Button("Reveal in Finder") {
                         reveal(url)
                     }
+                    .pointerCursor()
                 }
 
                 Spacer()
@@ -42,15 +43,18 @@ struct StorageIssuePanel: View {
                     Button("Retry Save") {
                         store.retrySave()
                     }
+                    .pointerCursor()
                 }
 
                 if store.savesBlocked {
                     Button("Close", action: onClose)
+                        .pointerCursor()
                 } else {
                     Button("Dismiss") {
                         store.dismissStorageIssue()
                         onClose()
                     }
+                    .pointerCursor()
                 }
             }
             .controlSize(.small)

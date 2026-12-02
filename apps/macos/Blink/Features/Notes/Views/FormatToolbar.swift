@@ -26,13 +26,18 @@ struct FormatToolbar: View {
 
                 FormatIconButton(
                     systemImage: "chevron.left.forwardslash.chevron.right",
-                    help: "Code",
+                    help: String(localized: "Code"),
+                    shortcut: "⌘E",
                     isActive: controller.isCode
                 ) {
                     controller.toggleCode()
                 }
 
-                FormatIconButton(systemImage: "eraser", help: "Clear Formatting") {
+                FormatIconButton(
+                    systemImage: "eraser",
+                    help: String(localized: "Clear Formatting"),
+                    shortcut: "⌥⌘C"
+                ) {
                     controller.clearFormatting()
                 }
 
@@ -40,7 +45,8 @@ struct FormatToolbar: View {
 
                 FormatIconButton(
                     systemImage: "text.quote",
-                    help: "Block Quote",
+                    help: String(localized: "Block Quote"),
+                    shortcut: "⌘'",
                     isActive: controller.isBlockquote
                 ) {
                     controller.toggleBlockquote()
@@ -76,7 +82,8 @@ struct FormatToolbar: View {
 
                 FormatIconButton(
                     systemImage: "chevron.left.forwardslash.chevron.right",
-                    help: "Code",
+                    help: String(localized: "Code"),
+                    shortcut: "⌘E",
                     isActive: controller.isCode
                 ) {
                     controller.toggleCode()
@@ -470,6 +477,7 @@ private struct FormatOverflowMenu: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
+        .pointerCursor()
         .help("More formatting")
         .accessibilityLabel("More formatting")
     }
@@ -504,11 +512,19 @@ private struct FormatMenuLabel<Glyph: View>: View {
 private struct FormatIconButton: View {
     let systemImage: String
     let help: String
+    var shortcut: String? = nil
     var isActive = false
     let action: () -> Void
 
     @Environment(\.themeAccent) private var accent
     @State private var hovering = false
+
+    private var tooltip: String {
+        if let shortcut {
+            return "\(help) (\(shortcut))"
+        }
+        return help
+    }
 
     var body: some View {
         Button(action: action) {
@@ -524,7 +540,7 @@ private struct FormatIconButton: View {
         }
         .buttonStyle(PointerButtonStyle())
         .onHover { hovering = $0 }
-        .help(help)
+        .help(tooltip)
         .accessibilityLabel(help)
     }
 }

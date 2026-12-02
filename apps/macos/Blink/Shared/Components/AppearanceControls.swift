@@ -51,6 +51,7 @@ struct TextSizeSlider: View {
             }
             Slider(value: $fontSize, in: 12...28, step: 1)
                 .controlSize(.small)
+                .pointerCursor()
                 .accessibilityLabel("Text size")
             HStack {
                 Text("A")

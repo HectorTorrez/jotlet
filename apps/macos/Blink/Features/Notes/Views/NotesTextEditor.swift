@@ -303,13 +303,24 @@ final class NotesTextView: NSTextView {
     }
 
     override func insertText(_ insertString: Any, replacementRange: NSRange) {
-        if insertString as? String == " ",
-           replacementRange.length == 0,
-           applyMarkdownPrefix() {
-            return
+        if let text = insertString as? String, replacementRange.length == 0 {
+            if text == " ", applyMarkdownPrefix() {
+                return
+            }
+            if applyInlineMarkdown(closing: text) {
+                return
+            }
         }
         super.insertText(insertString, replacementRange: replacementRange)
         applyPendingParagraphStyle()
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if window?.firstResponder === self,
+           handleFormattingKeyEquivalent(event) {
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
     }
 
     override func keyDown(with event: NSEvent) {
@@ -408,6 +419,10 @@ final class NotesTextView: NSTextView {
         if storage.attribute(.blinkHeading, at: paragraph.location, effectiveRange: nil) != nil {
             return false
         }
+        if case .blockquote = transform,
+           storage.attribute(.blinkBlockquote, at: paragraph.location, effectiveRange: nil) != nil {
+            return false
+        }
 
         undoManager?.beginUndoGrouping()
         insertText("", replacementRange: NSRange(location: paragraph.location, length: prefixLength))
@@ -417,9 +432,233 @@ final class NotesTextView: NSTextView {
             controller.setHeading(level)
         case .list(let style):
             controller.setList(style)
+        case .blockquote:
+            controller.toggleBlockquote()
         }
         undoManager?.endUndoGrouping()
         undoManager?.setActionName("Markdown Style")
+        return true
+    }
+
+    /// Handles common rich-text formatting shortcuts directly when the editor
+    /// has focus so they work reliably even if the menu bar isn't routing them.
+    private func handleFormattingKeyEquivalent(_ event: NSEvent) -> Bool {
+        guard let controller = richTextController else { return false }
+        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+
+        if modifiers == .command {
+            switch key {
+            case "b":
+                controller.toggleBold()
+                return true
+            case "i":
+                controller.toggleItalic()
+                return true
+            case "u":
+                controller.toggleUnderline()
+                return true
+            case "e":
+                controller.toggleCode()
+                return true
+            case "'":
+                controller.toggleBlockquote()
+                return true
+            case "]":
+                guard controller.canAdjustIndent else { return false }
+                controller.adjustIndent(by: 22)
+                return true
+            case "[":
+                guard controller.canAdjustIndent else { return false }
+                controller.adjustIndent(by: -22)
+                return true
+            default:
+                return false
+            }
+        }
+
+        if modifiers == [.command, .shift] {
+            switch key {
+            case "s", "x":
+                controller.toggleStrikethrough()
+                return true
+            default:
+                switch event.keyCode {
+                case 26: // 7
+                    controller.setList(.ordered)
+                    return true
+                case 28: // 8
+                    controller.setList(.bullet)
+                    return true
+                case 25: // 9
+                    controller.setList(.task)
+                    return true
+                default:
+                    if key == "7" { controller.setList(.ordered); return true }
+                    if key == "8" { controller.setList(.bullet); return true }
+                    if key == "9" { controller.setList(.task); return true }
+                    return false
+                }
+            }
+        }
+
+        if modifiers == [.command, .option] {
+            switch key {
+            case "1":
+                controller.setHeading(.heading1)
+                return true
+            case "2":
+                controller.setHeading(.heading2)
+                return true
+            case "3":
+                controller.setHeading(.heading3)
+                return true
+            case "0":
+                if let heading = controller.heading {
+                    controller.setHeading(heading)
+                }
+                return true
+            case "c":
+                controller.clearFormatting()
+                return true
+            default:
+                switch event.keyCode {
+                case 18: controller.setHeading(.heading1); return true
+                case 19: controller.setHeading(.heading2); return true
+                case 20: controller.setHeading(.heading3); return true
+                case 29:
+                    if let heading = controller.heading {
+                        controller.setHeading(heading)
+                    }
+                    return true
+                default:
+                    return false
+                }
+            }
+        }
+
+        if modifiers == [.command, .control], key == "k" {
+            guard controller.isChecklist else { return false }
+            controller.toggleChecklist()
+            return true
+        }
+
+        return false
+    }
+
+    /// Converts inline Markdown wrappers (`code`, **bold**, *italic*, ~~strike~~)
+    /// into rich text as soon as the closing delimiter is typed.
+    private func applyInlineMarkdown(closing trigger: String) -> Bool {
+        guard trigger == "`" || trigger == "*" || trigger == "_" || trigger == "~",
+              let controller = richTextController,
+              let storage = textStorage else {
+            return false
+        }
+
+        let selection = selectedRange()
+        guard selection.length == 0,
+              selection.location > 0,
+              selection.location <= storage.length else {
+            return false
+        }
+
+        if typingAttributes[.blinkCode] != nil {
+            return false
+        }
+
+        let nsString = storage.string as NSString
+        let paragraph = nsString.paragraphRange(for: NSRange(location: selection.location, length: 0))
+        let beforeCaretLength = selection.location - paragraph.location
+        guard beforeCaretLength > 0 else { return false }
+
+        let beforeCaret = nsString.substring(
+            with: NSRange(location: paragraph.location, length: beforeCaretLength)
+        )
+        guard let match = InlineMarkdownMatch.match(beforeCaret: beforeCaret, closing: trigger) else {
+            return false
+        }
+
+        let sourceRange = NSRange(
+            location: selection.location - match.sourceUTF16Length,
+            length: match.sourceUTF16Length
+        )
+        guard sourceRange.location >= paragraph.location,
+              NSMaxRange(sourceRange) <= storage.length else {
+            return false
+        }
+
+        var overlapsCode = false
+        storage.enumerateAttribute(.blinkCode, in: sourceRange, options: []) { value, _, stop in
+            if value != nil {
+                overlapsCode = true
+                stop.pointee = true
+            }
+        }
+        guard !overlapsCode else { return false }
+
+        let baseAttributes = storage.attributes(at: sourceRange.location, effectiveRange: nil)
+        var styledAttributes = baseAttributes
+        let currentFont = baseAttributes[.font] as? NSFont
+        let traits = currentFont.map { NSFontManager.shared.traits(of: $0) } ?? []
+        let heading = (baseAttributes[.blinkHeading] as? Int).flatMap(HeadingLevel.init(rawValue:))
+        let size = heading?.size(base: baseFontSize) ?? baseFontSize
+
+        switch match.style {
+        case .code:
+            styledAttributes[.blinkCode] = true
+            styledAttributes[.backgroundColor] = RichTextStyle.codeBackground
+            styledAttributes[.font] = RichTextFont.make(
+                size: size,
+                bold: traits.contains(.boldFontMask),
+                italic: traits.contains(.italicFontMask),
+                code: true,
+                family: fontFamily
+            )
+        case .bold:
+            styledAttributes[.font] = RichTextFont.make(
+                size: size,
+                bold: true,
+                italic: traits.contains(.italicFontMask),
+                code: false,
+                family: fontFamily
+            )
+        case .italic:
+            styledAttributes[.font] = RichTextFont.make(
+                size: size,
+                bold: traits.contains(.boldFontMask),
+                italic: true,
+                code: false,
+                family: fontFamily
+            )
+        case .boldItalic:
+            styledAttributes[.font] = RichTextFont.make(
+                size: size,
+                bold: true,
+                italic: true,
+                code: false,
+                family: fontFamily
+            )
+        case .strikethrough:
+            styledAttributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
+        }
+
+        guard shouldChangeText(in: sourceRange, replacementString: match.content) else {
+            return false
+        }
+
+        let replacement = NSAttributedString(string: match.content, attributes: styledAttributes)
+        storage.beginEditing()
+        storage.replaceCharacters(in: sourceRange, with: replacement)
+        storage.endEditing()
+
+        let caretAfter = sourceRange.location + (match.content as NSString).length
+        setSelectedRange(NSRange(location: caretAfter, length: 0))
+        didChangeText()
+
+        // Reset typing attributes so text typed immediately after the formatted
+        // span returns to the surrounding style.
+        typingAttributes = baseAttributes
+        controller.refresh()
         return true
     }
 
@@ -477,6 +716,7 @@ final class NotesTextView: NSTextView {
     private enum MarkdownPrefix {
         case heading(HeadingLevel)
         case list(ListStyle)
+        case blockquote
 
         init?(_ prefix: String) {
             switch prefix {
@@ -490,6 +730,8 @@ final class NotesTextView: NSTextView {
                 self = .list(.bullet)
             case "[]", "[ ]":
                 self = .list(.task)
+            case ">":
+                self = .blockquote
             default:
                 let number = prefix.dropLast()
                 guard prefix.hasSuffix("."),
@@ -499,6 +741,146 @@ final class NotesTextView: NSTextView {
                 }
                 self = .list(.ordered)
             }
+        }
+    }
+
+    private struct InlineMarkdownMatch {
+        enum Style {
+            case code
+            case bold
+            case italic
+            case boldItalic
+            case strikethrough
+        }
+
+        let sourceUTF16Length: Int
+        let content: String
+        let style: Style
+
+        static func match(beforeCaret: String, closing trigger: String) -> InlineMarkdownMatch? {
+            switch trigger {
+            case "`":
+                return findDelimiter(
+                    "`",
+                    in: beforeCaret,
+                    trailingCount: 0,
+                    style: .code,
+                    allowBoundaryWhitespace: true,
+                    requireWordBoundary: false
+                )
+            case "~":
+                guard beforeCaret.hasSuffix("~") else { return nil }
+                return findDelimiter(
+                    "~~",
+                    in: beforeCaret,
+                    trailingCount: 1,
+                    style: .strikethrough,
+                    allowBoundaryWhitespace: false,
+                    requireWordBoundary: false
+                )
+            case "*":
+                if beforeCaret.hasSuffix("**"),
+                   let match = findDelimiter(
+                       "***",
+                       in: beforeCaret,
+                       trailingCount: 2,
+                       style: .boldItalic,
+                       allowBoundaryWhitespace: false,
+                       requireWordBoundary: false
+                   ) {
+                    return match
+                }
+                if beforeCaret.hasSuffix("*"),
+                   let match = findDelimiter(
+                       "**",
+                       in: beforeCaret,
+                       trailingCount: 1,
+                       style: .bold,
+                       allowBoundaryWhitespace: false,
+                       requireWordBoundary: false
+                   ) {
+                    return match
+                }
+                return findDelimiter(
+                    "*",
+                    in: beforeCaret,
+                    trailingCount: 0,
+                    style: .italic,
+                    allowBoundaryWhitespace: false,
+                    requireWordBoundary: false
+                )
+            case "_":
+                if beforeCaret.hasSuffix("_"),
+                   let match = findDelimiter(
+                       "__",
+                       in: beforeCaret,
+                       trailingCount: 1,
+                       style: .bold,
+                       allowBoundaryWhitespace: false,
+                       requireWordBoundary: true
+                   ) {
+                    return match
+                }
+                return findDelimiter(
+                    "_",
+                    in: beforeCaret,
+                    trailingCount: 0,
+                    style: .italic,
+                    allowBoundaryWhitespace: false,
+                    requireWordBoundary: true
+                )
+            default:
+                return nil
+            }
+        }
+
+        private static func findDelimiter(
+            _ delimiter: String,
+            in beforeCaret: String,
+            trailingCount: Int,
+            style: Style,
+            allowBoundaryWhitespace: Bool,
+            requireWordBoundary: Bool
+        ) -> InlineMarkdownMatch? {
+            guard beforeCaret.count > delimiter.count + trailingCount else { return nil }
+            let searchEnd = beforeCaret.index(beforeCaret.endIndex, offsetBy: -trailingCount)
+            let searchSlice = beforeCaret[..<searchEnd]
+
+            guard let openRange = searchSlice.range(of: delimiter, options: .backwards) else {
+                return nil
+            }
+
+            let delimiterChar = delimiter.first!
+
+            // Ignore escaped delimiters (e.g. \*text* or \`code`).
+            if openRange.lowerBound > beforeCaret.startIndex {
+                let prevIndex = beforeCaret.index(before: openRange.lowerBound)
+                let prevChar = beforeCaret[prevIndex]
+                if prevChar == "\\" || prevChar == delimiterChar {
+                    return nil
+                }
+                if requireWordBoundary, prevChar.isLetter || prevChar.isNumber {
+                    return nil
+                }
+            }
+
+            let content = beforeCaret[openRange.upperBound..<searchEnd]
+            guard !content.isEmpty else { return nil }
+            if content.contains(delimiterChar) {
+                return nil
+            }
+            if !allowBoundaryWhitespace {
+                if content.first?.isWhitespace == true || content.last?.isWhitespace == true {
+                    return nil
+                }
+            }
+
+            let sourceUTF16Length = beforeCaret[openRange.lowerBound...].utf16.count
+            return InlineMarkdownMatch(
+                sourceUTF16Length: sourceUTF16Length,
+                content: String(content),
+                style: style
+            )
         }
     }
 

@@ -114,6 +114,10 @@ struct NoteCommands: Commands {
             .keyboardShortcut("s", modifiers: [.command, .shift])
             .disabled(format == nil)
         Button("Code") { format?.toggleCode() }
+            .keyboardShortcut("e")
+            .disabled(format == nil)
+        Button("Block Quote") { format?.toggleBlockquote() }
+            .keyboardShortcut("'")
             .disabled(format == nil)
 
         Divider()

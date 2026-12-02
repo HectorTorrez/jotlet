@@ -72,6 +72,7 @@ struct NotesBrowser: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+            .pointerCursor()
             .padding(.horizontal, 10)
             .padding(.top, 10)
             .accessibilityLabel("Search scope")

@@ -441,6 +441,162 @@ struct RichTextTests {
         #expect(secondStyle.textLists.isEmpty)
     }
 
+    @Test
+    func inlineBackticksTurnIntoCodeAndResetTypingAttributes() throws {
+        let (window, textView, controller) = makeEditor()
+        defer { window.makeFirstResponder(nil) }
+
+        type("Use `let x = 1` here", into: textView)
+
+        #expect(textView.string == "Use let x = 1 here")
+        let storage = try #require(textView.textStorage)
+        #expect(storage.attribute(.blinkCode, at: 0, effectiveRange: nil) == nil)
+        #expect(storage.attribute(.blinkCode, at: 4, effectiveRange: nil) as? Bool == true)
+        #expect(storage.attribute(.backgroundColor, at: 4, effectiveRange: nil) != nil)
+        let codeFont = try #require(storage.attribute(.font, at: 4, effectiveRange: nil) as? NSFont)
+        #expect(codeFont.isFixedPitch)
+        #expect(storage.attribute(.blinkCode, at: 14, effectiveRange: nil) == nil)
+        #expect(controller.isCode == false)
+    }
+
+    @Test
+    func inlineBoldItalicStrikethroughAndUnderscoreBoundariesWork() throws {
+        let (window, textView, controller) = makeEditor()
+        defer { window.makeFirstResponder(nil) }
+
+        type("**bold** *italic* ***both*** ~~gone~~ snake_case_name _under_", into: textView)
+
+        #expect(textView.string == "bold italic both gone snake_case_name under")
+        let storage = try #require(textView.textStorage)
+
+        #expect(isBold(0, in: textView))
+        #expect(isItalic(0, in: textView) == false)
+
+        #expect(isItalic(5, in: textView))
+        #expect(isBold(5, in: textView) == false)
+
+        #expect(isBold(12, in: textView))
+        #expect(isItalic(12, in: textView))
+
+        #expect((storage.attribute(.strikethroughStyle, at: 17, effectiveRange: nil) as? Int ?? 0) != 0)
+        #expect(isItalic(28, in: textView) == false)
+        #expect(isItalic(38, in: textView))
+        _ = controller
+    }
+
+    @Test
+    func escapedInlineDelimitersStayLiteral() throws {
+        let (window, textView, controller) = makeEditor()
+        defer { window.makeFirstResponder(nil) }
+
+        type(#"\`code` \*italic*"#, into: textView)
+
+        #expect(textView.string == #"\`code` \*italic*"#)
+        let storage = try #require(textView.textStorage)
+        #expect(storage.attribute(.blinkCode, at: 2, effectiveRange: nil) == nil)
+        #expect(isItalic(10, in: textView) == false)
+        _ = controller
+    }
+
+    @Test
+    func blockquotePrefixTurnsIntoBlockquoteOnSpace() throws {
+        let (window, textView, controller) = makeEditor()
+        defer { window.makeFirstResponder(nil) }
+
+        type("> Quoted line", into: textView)
+
+        #expect(textView.string == "Quoted line")
+        let storage = try #require(textView.textStorage)
+        #expect(storage.attribute(.blinkBlockquote, at: 0, effectiveRange: nil) as? Bool == true)
+        #expect(controller.isBlockquote)
+    }
+
+    @Test
+    func formattingKeyEquivalentsWorkDirectlyInEditor() throws {
+        let (window, textView, controller) = makeEditor("Hello")
+        defer { window.makeFirstResponder(nil) }
+
+        textView.setSelectedRange(NSRange(location: 0, length: 5))
+        controller.selectionDidChange()
+
+        let boldEvent = try #require(keyEvent("b", modifiers: [.command]))
+        #expect(textView.performKeyEquivalent(with: boldEvent))
+        #expect(isBold(0, in: textView))
+
+        let italicEvent = try #require(keyEvent("i", modifiers: [.command]))
+        #expect(textView.performKeyEquivalent(with: italicEvent))
+        #expect(isItalic(0, in: textView))
+
+        let codeEvent = try #require(keyEvent("e", modifiers: [.command]))
+        #expect(textView.performKeyEquivalent(with: codeEvent))
+        #expect(textView.textStorage?.attribute(.blinkCode, at: 0, effectiveRange: nil) as? Bool == true)
+
+        let strikeEvent = try #require(keyEvent("x", modifiers: [.command, .shift]))
+        #expect(textView.performKeyEquivalent(with: strikeEvent))
+        #expect((textView.textStorage?.attribute(.strikethroughStyle, at: 0, effectiveRange: nil) as? Int ?? 0) != 0)
+
+        let quoteEvent = try #require(keyEvent("'", modifiers: [.command]))
+        #expect(textView.performKeyEquivalent(with: quoteEvent))
+        #expect(textView.textStorage?.attribute(.blinkBlockquote, at: 0, effectiveRange: nil) as? Bool == true)
+
+        let h1Event = try #require(keyEvent("1", modifiers: [.command, .option]))
+        #expect(textView.performKeyEquivalent(with: h1Event))
+        #expect(textView.textStorage?.attribute(.blinkHeading, at: 0, effectiveRange: nil) as? Int == 1)
+
+        let bodyEvent = try #require(keyEvent("0", modifiers: [.command, .option]))
+        #expect(textView.performKeyEquivalent(with: bodyEvent))
+        #expect(textView.textStorage?.attribute(.blinkHeading, at: 0, effectiveRange: nil) == nil)
+    }
+
+    private func makeEditor(_ initial: String = "") -> (NSWindow, NotesTextView, RichTextController) {
+        let window = makeWindow()
+        let textView = NotesTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        textView.isRichText = true
+        textView.allowsUndo = true
+        window.contentView = textView
+        window.makeFirstResponder(textView)
+
+        let controller = RichTextController()
+        controller.baseFontSize = 16
+        textView.richTextController = controller
+        if !initial.isEmpty {
+            textView.string = initial
+            textView.textStorage?.setAttributes(
+                NotesTextEditor.baseAttributes(fontSize: 16),
+                range: NSRange(location: 0, length: (initial as NSString).length)
+            )
+        } else {
+            textView.typingAttributes = NotesTextEditor.baseAttributes(fontSize: 16)
+        }
+        controller.attach(textView)
+        return (window, textView, controller)
+    }
+
+    private func type(_ text: String, into textView: NotesTextView) {
+        for character in text {
+            let range = NSRange(location: textView.selectedRange().location, length: 0)
+            textView.insertText(String(character), replacementRange: range)
+        }
+    }
+
+    private func keyEvent(
+        _ characters: String,
+        modifiers: NSEvent.ModifierFlags
+    ) -> NSEvent? {
+        NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: modifiers,
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            characters: characters,
+            charactersIgnoringModifiers: characters,
+            isARepeat: false,
+            keyCode: 0
+        )
+    }
+
     private func makeWindow() -> NSWindow {
         NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
@@ -468,5 +624,12 @@ struct RichTextTests {
             return false
         }
         return NSFontManager.shared.traits(of: font).contains(.boldFontMask)
+    }
+
+    private func isItalic(_ index: Int, in textView: NSTextView) -> Bool {
+        guard let font = textView.textStorage?.attribute(.font, at: index, effectiveRange: nil) as? NSFont else {
+            return false
+        }
+        return NSFontManager.shared.traits(of: font).contains(.italicFontMask)
     }
 }
