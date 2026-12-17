@@ -43,7 +43,7 @@ struct AIPanel: View {
             }
         }
         .frame(width: 400)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: service.state)
+        .animation(Theme.Motion.chrome(reduceMotion: reduceMotion), value: service.state)
         .task {
             if service.statuses.values.allSatisfy({ $0 == .checking }) {
                 await service.detectProviders()
@@ -501,7 +501,9 @@ struct AIPanel: View {
                         copiedResult ? "Copied" : "Copy",
                         systemImage: copiedResult ? "checkmark" : "doc.on.doc"
                     )
+                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                 }
+                .animation(Theme.Motion.chrome(reduceMotion: reduceMotion), value: copiedResult)
                 .controlSize(.small)
             }
             .padding(.horizontal, 12)

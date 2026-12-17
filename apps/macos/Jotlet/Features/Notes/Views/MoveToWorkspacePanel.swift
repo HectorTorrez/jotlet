@@ -9,7 +9,6 @@ struct MoveToWorkspacePanel: View {
     @State private var newWorkspaceName = ""
     @FocusState private var isNewNameFocused: Bool
     @Environment(\.themeAccent) private var accent
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var destinationWorkspaces: [Workspace] {
         store.workspacesByRecency.filter { $0.id != sourceWorkspaceID }
@@ -107,7 +106,6 @@ struct MoveToWorkspacePanel: View {
                 .strokeBorder(accent.opacity(isNewNameFocused ? 0.5 : 0), lineWidth: 1)
         }
         .padding(10)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isNewNameFocused)
     }
 
     private func moveToNewWorkspace() {

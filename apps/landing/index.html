@@ -30,6 +30,7 @@
       --sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
       --serif: ui-serif, "New York", "Iowan Old Style", Georgia, serif;
       --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     }
 
     @media (prefers-color-scheme: light) {
@@ -57,7 +58,8 @@
 
     @media (prefers-reduced-motion: reduce) {
       html { scroll-behavior: auto; }
-      *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
+      .hero-copy, .window-stage { animation-name: hero-fade; animation-duration: 200ms; animation-delay: 0ms; }
+      .button:hover, .button:active, .swatch:active, .swatch[aria-pressed="true"], .checklist li:active span { transform: none !important; }
     }
 
     body {
@@ -127,9 +129,11 @@
       border: 1px solid var(--line-strong);
       padding: 8px 13px;
       border-radius: 999px;
-      transition: border-color 160ms ease, background 160ms ease;
+      transition: border-color 150ms var(--ease-out), background-color 150ms var(--ease-out);
     }
-    .nav .ghost:hover { background: var(--surface); border-color: var(--accent); }
+    @media (hover: hover) and (pointer: fine) {
+      .nav .ghost:hover { background: var(--surface); border-color: var(--accent); }
+    }
 
     .hero {
       display: grid;
@@ -138,6 +142,17 @@
       align-items: center;
       padding: clamp(48px, 8vw, 96px) 0 clamp(52px, 8vw, 96px);
     }
+
+    @keyframes hero-enter {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: none; }
+    }
+    @keyframes hero-fade {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    .hero-copy { animation: hero-enter 320ms var(--ease-out) both; }
+    .window-stage { animation: hero-enter 320ms var(--ease-out) 60ms both; }
 
     .eyebrow {
       display: inline-flex;
@@ -205,9 +220,12 @@
       text-decoration: none;
       font-size: 0.9rem;
       font-weight: 620;
-      transition: transform 160ms ease, background 160ms ease, border-color 160ms ease;
+      transition: transform 160ms var(--ease-out), background-color 160ms var(--ease-out), border-color 160ms var(--ease-out);
     }
-    .button:hover { transform: translateY(-1px); background: var(--surface-strong); border-color: var(--line-strong); }
+    @media (hover: hover) and (pointer: fine) {
+      .button:hover { transform: translateY(-1px); background: var(--surface-strong); border-color: var(--line-strong); }
+    }
+    .button:active { transform: scale(0.97); }
     .button.primary {
       background: var(--accent);
       border-color: transparent;
@@ -263,14 +281,6 @@
     }
     @media (prefers-color-scheme: light) {
       .window { background: linear-gradient(165deg, rgba(255,255,255,0.9), rgba(255,255,255,0.62)); }
-    }
-
-    @media (prefers-reduced-motion: no-preference) {
-      .window { animation: float 7s ease-in-out infinite; }
-    }
-    @keyframes float {
-      0%, 100% { transform: translateY(0) rotate(-0.35deg); }
-      50% { transform: translateY(-10px) rotate(0.25deg); }
     }
 
     .titlebar {
@@ -389,9 +399,11 @@
       border-radius: 16px;
       background: var(--surface);
       padding: 20px 20px 18px;
-      transition: transform 180ms ease, border-color 180ms ease, background 180ms ease;
+      transition: border-color 150ms var(--ease-out), background-color 150ms var(--ease-out);
     }
-    .card:hover { transform: translateY(-3px); border-color: var(--line-strong); background: var(--surface-strong); }
+    @media (hover: hover) and (pointer: fine) {
+      .card:hover { border-color: var(--line-strong); background: var(--surface-strong); }
+    }
     .card svg { width: 22px; height: 22px; stroke: var(--accent); fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
     .card h3 { margin: 13px 0 5px; font-size: 0.98rem; letter-spacing: -0.015em; }
     .card p { margin: 0; color: var(--muted); font-size: 0.84rem; }
@@ -531,7 +543,9 @@
       border: 1.5px solid transparent;
       padding: 0;
       cursor: pointer;
+      transition: transform 150ms var(--ease-out), border-color 150ms var(--ease-out);
     }
+    .swatch:active { transform: scale(0.92); }
     .swatch[aria-pressed="true"] {
       border-color: var(--text);
       transform: scale(1.12);
@@ -539,7 +553,13 @@
     .checklist li {
       cursor: pointer;
       user-select: none;
-      transition: opacity 0.15s ease;
+      transition: opacity 150ms var(--ease-out);
+    }
+    .checklist li span {
+      transition: transform 150ms var(--ease-out), background-color 150ms var(--ease-out), border-color 150ms var(--ease-out);
+    }
+    .checklist li:active span {
+      transform: scale(0.88);
     }
     .checklist li.done {
       opacity: 0.58;

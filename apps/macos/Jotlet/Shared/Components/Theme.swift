@@ -65,6 +65,30 @@ enum Theme {
     static let fieldCornerRadius: CGFloat = 9
     static let rowSpacing: CGFloat = 2
     static let listPadding: CGFloat = 6
+
+    /// Shared motion tokens tuned for a crisp macOS utility.
+    /// Uses a strong ease-out curve (`cubic-bezier(0.23, 1, 0.32, 1)`) so every
+    /// response starts fast and settles cleanly under 250ms.
+    enum Motion {
+        /// Tactile button press feedback (110ms).
+        static let press: Animation = .timingCurve(0.23, 1, 0.32, 1, duration: 0.11)
+        /// Subtle hover tint/fill changes (140ms).
+        static let hover: Animation = .timingCurve(0.23, 1, 0.32, 1, duration: 0.14)
+        /// Chrome reveals, toolbars, toasts, and panel state swaps (150ms).
+        static let chrome: Animation = .timingCurve(0.23, 1, 0.32, 1, duration: 0.15)
+        /// Banners and one-time hints entering from an edge (200ms).
+        static let banner: Animation = .timingCurve(0.23, 1, 0.32, 1, duration: 0.20)
+        /// Gentle opacity-only fallback when Reduce Motion is enabled (140ms).
+        static let reducedFade: Animation = .easeOut(duration: 0.14)
+
+        static func chrome(reduceMotion: Bool) -> Animation {
+            reduceMotion ? reducedFade : chrome
+        }
+
+        static func banner(reduceMotion: Bool) -> Animation {
+            reduceMotion ? reducedFade : banner
+        }
+    }
 }
 
 /// A small uppercase section label that sits above a list or form group.

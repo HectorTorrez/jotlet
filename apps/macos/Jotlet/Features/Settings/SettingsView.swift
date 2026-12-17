@@ -212,6 +212,7 @@ private struct EditorSettingsView: View {
 
 private struct AboutSettingsView: View {
     @State private var copiedPath = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var version: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.4.0"
@@ -271,7 +272,9 @@ private struct AboutSettingsView: View {
                             copiedPath ? "Copied" : "Copy Path",
                             systemImage: copiedPath ? "checkmark" : "doc.on.doc"
                         )
+                        .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                     }
+                    .animation(Theme.Motion.chrome(reduceMotion: reduceMotion), value: copiedPath)
                 }
                 .controlSize(.small)
             }

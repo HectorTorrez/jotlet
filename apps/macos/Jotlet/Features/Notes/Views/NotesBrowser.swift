@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct NotesBrowser: View {
@@ -284,31 +285,36 @@ private struct MoveNoteMenuButton: View {
     let workspaces: [Workspace]
     let onMove: (Workspace) -> Void
 
-    @State private var isHovering = false
-
     var body: some View {
-        Menu {
-            ForEach(workspaces) { workspace in
-                Button(workspace.name) {
-                    onMove(workspace)
-                }
-            }
-        } label: {
-            Image(systemName: "rectangle.portrait.and.arrow.right")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .frame(width: 24, height: 24)
-                .background {
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(Color.primary.opacity(isHovering ? 0.08 : 0))
-                }
-                .contentShape(Rectangle())
+        RowActionButton(
+            systemImage: "rectangle.portrait.and.arrow.right",
+            help: "Move to Workspace",
+            tint: .secondary
+        ) {
+            presentMenu()
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("Move to Workspace")
-        .accessibilityLabel("Move to Workspace")
-        .onHover { isHovering = $0 }
+    }
+
+    private func presentMenu() {
+        let menu = NSMenu()
+        for workspace in workspaces {
+            let item = WorkspaceMenuItem(
+                title: workspace.name,
+                action: #selector(WorkspaceMenuItem.performAction),
+                keyEquivalent: ""
+            )
+            item.handler = { onMove(workspace) }
+            item.target = item
+            menu.addItem(item)
+        }
+        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    }
+}
+
+private final class WorkspaceMenuItem: NSMenuItem {
+    var handler: (() -> Void)?
+
+    @objc func performAction() {
+        handler?()
     }
 }

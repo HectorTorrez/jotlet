@@ -114,6 +114,7 @@ private struct ProviderRow: View {
     @State private var isExpanded = false
     @State private var copiedInstall = false
     @FocusState private var isPathFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage private var customPath: String
     @AppStorage private var model: String
 
@@ -363,7 +364,9 @@ private struct ProviderRow: View {
                         copiedInstall ? "Copied" : "Copy",
                         systemImage: copiedInstall ? "checkmark" : "doc.on.doc"
                     )
+                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                 }
+                .animation(Theme.Motion.chrome(reduceMotion: reduceMotion), value: copiedInstall)
                 .controlSize(.small)
             }
         }

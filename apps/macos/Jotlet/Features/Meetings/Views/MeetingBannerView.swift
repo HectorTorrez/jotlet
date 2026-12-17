@@ -21,21 +21,30 @@ struct MeetingBannerView: View {
         accentPalette.prominentTint
     }
 
+    private var stateTransition: AnyTransition {
+        reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.98))
+    }
+
     var body: some View {
         Group {
             switch meetingService.state {
             case .idle:
                 if let appName = meetingService.detectedMeetingApp {
                     detectedBanner(appName: appName)
+                        .transition(stateTransition)
                 }
             case .recording(_, let systemAudioActive):
                 recordingBanner(systemAudioActive: systemAudioActive)
+                    .transition(stateTransition)
             case .summarizing(let provider):
                 summarizingBanner(provider: provider)
+                    .transition(stateTransition)
             case .error(let message):
                 errorBanner(message: message)
+                    .transition(stateTransition)
             }
         }
+        .animation(Theme.Motion.chrome(reduceMotion: reduceMotion), value: meetingService.state)
         .onChange(of: meetingService.state) { _, newState in
             if !newState.isRecordingState {
                 confirmingDiscard = false
@@ -100,6 +109,7 @@ struct MeetingBannerView: View {
                     .tint(.red)
                     .controlSize(.small)
                 }
+                .transition(.opacity)
             } else {
                 HStack(spacing: 8) {
                     Circle()
@@ -162,7 +172,7 @@ struct MeetingBannerView: View {
 
                 if !meetingService.liveCaption.isEmpty || !meetingService.transcript.isEmpty {
                     Button {
-                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+                        withAnimation(Theme.Motion.chrome(reduceMotion: reduceMotion)) {
                             showsTranscriptDrawer.toggle()
                         }
                     } label: {
@@ -205,6 +215,7 @@ struct MeetingBannerView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .glassSurface(in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .animation(Theme.Motion.chrome(reduceMotion: reduceMotion), value: confirmingDiscard)
     }
 
     private func summarizingBanner(provider: AIProviderKind) -> some View {
@@ -226,6 +237,7 @@ struct MeetingBannerView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .glassSurface(in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .animation(Theme.Motion.chrome(reduceMotion: reduceMotion), value: confirmingDiscard)
     }
 
     private func errorBanner(message: String) -> some View {
@@ -282,6 +294,7 @@ struct MeetingBannerView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .glassSurface(in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .animation(Theme.Motion.chrome(reduceMotion: reduceMotion), value: confirmingDiscard)
     }
 }
 

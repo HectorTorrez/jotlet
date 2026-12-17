@@ -3,10 +3,12 @@ import SwiftUI
 /// The accent colour swatches shared by the format bar and Settings.
 struct AccentSwatches: View {
     @Binding var selection: AccentPalette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 8) {
             ForEach(AccentPalette.allCases) { palette in
+                let isSelected = selection == palette
                 Button {
                     selection = palette
                 } label: {
@@ -15,7 +17,9 @@ struct AccentSwatches: View {
                             .fill(palette.color)
                         Circle()
                             .strokeBorder(Color.primary.opacity(0.6), lineWidth: 2)
-                            .opacity(selection == palette ? 1 : 0)
+                            .opacity(isSelected ? 1 : 0)
+                            .scaleEffect(isSelected || reduceMotion ? 1 : 0.92)
+                            .animation(Theme.Motion.chrome(reduceMotion: reduceMotion), value: isSelected)
                     }
                     .frame(width: 18, height: 18)
                     .overlay {
@@ -27,7 +31,7 @@ struct AccentSwatches: View {
                 .buttonStyle(PointerButtonStyle())
                 .help(palette.title)
                 .accessibilityLabel(palette.title)
-                .accessibilityAddTraits(selection == palette ? .isSelected : [])
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
     }

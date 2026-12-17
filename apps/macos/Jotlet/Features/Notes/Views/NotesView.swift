@@ -137,7 +137,7 @@ struct NotesView: View {
                     Rectangle()
                         .fill(Color.primary.opacity(isScrolled ? 0.08 : 0))
                         .frame(height: 0.5)
-                        .animation(reduceMotion ? nil : .snappy(duration: 0.14), value: isScrolled)
+                        .animation(Theme.Motion.chrome(reduceMotion: reduceMotion), value: isScrolled)
                 }
         }
         .ignoresSafeArea()
@@ -168,7 +168,7 @@ struct NotesView: View {
             cachedWordCount = note.content.split(whereSeparator: \.isWhitespace).count
             await aiService.detectProviders()
             if !hasSeenAIReadyHint, let active = aiService.activeProvider {
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
+                withAnimation(Theme.Motion.banner(reduceMotion: reduceMotion)) {
                     aiReadyHintProvider = active
                 }
             }
@@ -219,13 +219,12 @@ struct NotesView: View {
 
             actionBar
                 .opacity(showsControls ? 1 : 0)
-                .scaleEffect(showsControls ? 1 : 0.96, anchor: .trailing)
                 .allowsHitTesting(showsControls)
-                .animation(reduceMotion ? nil : .snappy(duration: 0.14), value: showsControls)
+                .animation(Theme.Motion.chrome(reduceMotion: reduceMotion), value: showsControls)
         }
         .padding(.leading, Self.trafficLightsWidth)
         .padding(.trailing, 10)
-        .animation(reduceMotion ? nil : .snappy(duration: 0.14), value: showsScrolledTitle)
+        .animation(Theme.Motion.chrome(reduceMotion: reduceMotion), value: showsScrolledTitle)
     }
 
     private var workspaceSwitcher: some View {
@@ -243,6 +242,7 @@ struct NotesView: View {
                     .font(.system(size: 8, weight: .bold))
                     .foregroundStyle(.secondary)
                     .rotationEffect(.degrees(panel == .workspaces ? -180 : 0))
+                    .animation(reduceMotion ? nil : Theme.Motion.chrome, value: panel == .workspaces)
             }
             .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(.primary)
@@ -256,9 +256,8 @@ struct NotesView: View {
             .contentShape(Capsule())
         }
         .buttonStyle(PointerButtonStyle())
-        .onHover { hovering in
-            withAnimation(.easeOut(duration: 0.18)) { isWorkspaceHovering = hovering }
-        }
+        .onHover { isWorkspaceHovering = $0 }
+        .animation(Theme.Motion.hover, value: isWorkspaceHovering)
         .help("Workspaces (⇧⌘O)")
         .accessibilityLabel("Workspaces, \(store.activeWorkspace.name)")
         .popover(isPresented: isPresented(.workspaces), arrowEdge: .bottom) {
@@ -388,7 +387,7 @@ struct NotesView: View {
         VStack(spacing: 8) {
             if let provider = aiReadyHintProvider, !showsMeetingBanner {
                 aiReadyHintPill(provider: provider)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
 
             if showsMeetingBanner {
@@ -399,7 +398,7 @@ struct NotesView: View {
                     onCancel: { meetingService.cancelMeeting() },
                     onDismissDetected: { meetingService.dismissDetectedMeeting() }
                 )
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
 
             GlassGroup {
@@ -411,7 +410,7 @@ struct NotesView: View {
                             fontSize: $fontSize,
                             onDismiss: dismissFormatBar
                         )
-                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                        .transition(.opacity)
                     } else {
                         if showsControls || toast != nil {
                             statusPill
@@ -439,10 +438,10 @@ struct NotesView: View {
                 footerHeight = newHeight
             }
         }
-        .animation(reduceMotion ? nil : .snappy(duration: 0.15), value: showsMeetingBanner)
-        .animation(reduceMotion ? nil : .snappy(duration: 0.14), value: showsFormatBar)
-        .animation(reduceMotion ? nil : .snappy(duration: 0.14), value: showsControls)
-        .animation(reduceMotion ? nil : .snappy(duration: 0.14), value: toast)
+        .animation(Theme.Motion.banner(reduceMotion: reduceMotion), value: showsMeetingBanner)
+        .animation(Theme.Motion.chrome(reduceMotion: reduceMotion), value: showsFormatBar)
+        .animation(Theme.Motion.chrome(reduceMotion: reduceMotion), value: showsControls)
+        .animation(Theme.Motion.chrome(reduceMotion: reduceMotion), value: toast)
     }
 
     private func aiReadyHintPill(provider: AIProviderKind) -> some View {
@@ -468,7 +467,7 @@ struct NotesView: View {
 
             Button {
                 hasSeenAIReadyHint = true
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+                withAnimation(Theme.Motion.chrome(reduceMotion: reduceMotion)) {
                     aiReadyHintProvider = nil
                 }
             } label: {
@@ -491,7 +490,7 @@ struct NotesView: View {
                 Image(systemName: icon)
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(accent)
-                    .transition(.scale.combined(with: .opacity))
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
                 Text(text)
             case .trashedNote:
                 Image(systemName: "trash.fill")
@@ -529,7 +528,6 @@ struct NotesView: View {
                 .foregroundStyle(accent)
             case nil:
                 Text(wordCountLabel)
-                    .contentTransition(.numericText())
             }
         }
         .font(.system(size: 12, weight: .medium))
@@ -542,10 +540,8 @@ struct NotesView: View {
 
     private var textOptionsButton: some View {
         Button {
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
-                isFormatBarPinned = true
-                isFormatBarDismissedForSelection = false
-            }
+            isFormatBarPinned = true
+            isFormatBarDismissedForSelection = false
         } label: {
             Image(systemName: "textformat")
                 .font(.system(size: 13, weight: .semibold))
@@ -713,15 +709,11 @@ struct NotesView: View {
     ) {
         AccessibilityAnnouncement.post(announcement)
         toastTask?.cancel()
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) {
-            toast = feedback
-        }
+        toast = feedback
         toastTask = Task {
             try? await Task.sleep(for: .seconds(duration))
             guard !Task.isCancelled else { return }
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
-                toast = nil
-            }
+            toast = nil
         }
     }
 }
@@ -757,9 +749,8 @@ private struct ChromeButton: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(PointerButtonStyle())
-        .onHover { hovering in
-            withAnimation(.easeOut(duration: 0.14)) { isHovering = hovering }
-        }
+        .onHover { isHovering = $0 }
+        .animation(Theme.Motion.hover, value: isHovering)
         .help(help)
         .accessibilityLabel(help)
     }

@@ -63,34 +63,43 @@ struct WorkspacesPanel: View {
                     .padding(.trailing, 52)
                 },
                 trailing: { workspace in
-                    if pendingDeleteID == workspace.id {
-                        deleteTooltip(for: workspace)
-                    } else {
-                        HStack(spacing: 0) {
-                            RowActionButton(
-                                systemImage: "pencil",
-                                help: "Rename",
-                                tint: .secondary
-                            ) {
-                                renamingID = workspace.id
-                                pendingDeleteID = nil
-                                draft = workspace.name
-                                isNameFocused = true
-                            }
-                            if store.canDeleteWorkspace {
+                    ZStack(alignment: .trailing) {
+                        if pendingDeleteID == workspace.id {
+                            deleteTooltip(for: workspace)
+                                .transition(
+                                    reduceMotion
+                                        ? .opacity
+                                        : .opacity.combined(with: .scale(scale: 0.96, anchor: .trailing))
+                                )
+                        } else {
+                            HStack(spacing: 0) {
                                 RowActionButton(
-                                    systemImage: "trash",
-                                    help: "Delete",
-                                    tint: .secondary,
-                                    isDestructive: true
+                                    systemImage: "pencil",
+                                    help: "Rename",
+                                    tint: .secondary
                                 ) {
-                                    renamingID = nil
-                                    draft = ""
-                                    pendingDeleteID = workspace.id
+                                    renamingID = workspace.id
+                                    pendingDeleteID = nil
+                                    draft = workspace.name
+                                    isNameFocused = true
+                                }
+                                if store.canDeleteWorkspace {
+                                    RowActionButton(
+                                        systemImage: "trash",
+                                        help: "Delete",
+                                        tint: .secondary,
+                                        isDestructive: true
+                                    ) {
+                                        renamingID = nil
+                                        draft = ""
+                                        pendingDeleteID = workspace.id
+                                    }
                                 }
                             }
+                            .transition(.opacity)
                         }
                     }
+                    .animation(Theme.Motion.chrome(reduceMotion: reduceMotion), value: pendingDeleteID == workspace.id)
                 }
             )
 
@@ -139,7 +148,6 @@ struct WorkspacesPanel: View {
                 .strokeBorder(accent.opacity(isNameFocused ? 0.5 : 0), lineWidth: 1)
         }
         .padding(10)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isNameFocused)
     }
 
     private func deleteTooltip(for workspace: Workspace) -> some View {
