@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct MeetingBannerView: View {
@@ -7,8 +8,18 @@ struct MeetingBannerView: View {
     let onCancel: () -> Void
     let onDismissDetected: () -> Void
 
+    @AppStorage(Theme.accentPaletteKey) private var accentPalette: AccentPalette = Theme.defaultAccentPalette
     @Environment(\.themeAccent) private var accent
+    @Environment(\.openSettings) private var openSettings
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     @State private var pulse = false
+    @State private var confirmingDiscard = false
+    @State private var showsTranscriptDrawer = false
+
+    private var prominentTint: Color {
+        accentPalette.prominentTint
+    }
 
     var body: some View {
         Group {
@@ -25,6 +36,12 @@ struct MeetingBannerView: View {
                 errorBanner(message: message)
             }
         }
+        .onChange(of: meetingService.state) { _, newState in
+            if !newState.isRecordingState {
+                confirmingDiscard = false
+                showsTranscriptDrawer = false
+            }
+        }
     }
 
     private func detectedBanner(appName: String) -> some View {
@@ -36,14 +53,15 @@ struct MeetingBannerView: View {
             Text("\(appName) call detected")
                 .font(.system(size: 12, weight: .medium))
                 .lineLimit(1)
+                .truncationMode(.tail)
 
             Spacer(minLength: 4)
 
-            Button("Record & Summarize") {
+            Button("Record") {
                 onStart()
             }
             .buttonStyle(.borderedProminent)
-            .tint(accent)
+            .tint(prominentTint)
             .controlSize(.small)
 
             Button(action: onDismissDetected) {
@@ -57,61 +75,136 @@ struct MeetingBannerView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
-        .bannerSurface()
+        .glassSurface(in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private func recordingBanner(systemAudioActive: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(.red)
-                    .frame(width: 8, height: 8)
-                    .opacity(pulse ? 0.35 : 1)
-                    .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: pulse)
-                    .onAppear { pulse = true }
-                    .onDisappear { pulse = false }
-
-                Text(meetingService.formattedElapsed)
-                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                    .contentTransition(.numericText())
-
-                Text(systemAudioActive ? "Mic + Audio" : "Mic only")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Capsule().fill(Color.primary.opacity(0.07)))
-
-                Spacer(minLength: 4)
-
-                Button("Stop & Summarize") {
-                    onStopAndSummarize()
+        VStack(alignment: .leading, spacing: 6) {
+            if confirmingDiscard {
+                HStack(spacing: 8) {
+                    Image(systemName: "trash")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.red)
+                    Text("Discard this recording?")
+                        .font(.system(size: 12, weight: .medium))
+                    Spacer(minLength: 4)
+                    Button("Keep") {
+                        confirmingDiscard = false
+                    }
+                    .controlSize(.small)
+                    Button("Discard", role: .destructive) {
+                        confirmingDiscard = false
+                        onCancel()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.red)
+                    .controlSize(.small)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.red)
-                .controlSize(.small)
+            } else {
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(.red)
+                        .frame(width: 8, height: 8)
+                        .opacity(reduceMotion ? 1 : (pulse ? 0.35 : 1))
+                        .animation(
+                            reduceMotion
+                                ? nil
+                                : .easeInOut(duration: 0.9).repeatForever(autoreverses: true),
+                            value: pulse
+                        )
+                        .onAppear { pulse = true }
+                        .onDisappear { pulse = false }
 
-                Button(action: onCancel) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 10, weight: .semibold))
+                    Text(meetingService.formattedElapsed)
+                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                        .contentTransition(.numericText())
+
+                    Text(systemAudioActive ? "Mic + Audio" : "Mic")
+                        .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(.secondary)
-                        .frame(width: 20, height: 20)
-                }
-                .buttonStyle(PointerButtonStyle())
-                .help("Cancel recording")
-            }
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Color.primary.opacity(0.07)))
 
-            if !meetingService.liveCaption.isEmpty {
-                Text(meetingService.liveCaption)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.head)
+                    Spacer(minLength: 4)
+
+                    ViewThatFits(in: .horizontal) {
+                        Button("Stop & Summarize") {
+                            onStopAndSummarize()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.red)
+                        .controlSize(.small)
+
+                        Button("Finish") {
+                            onStopAndSummarize()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.red)
+                        .controlSize(.small)
+                    }
+
+                    Button {
+                        if meetingService.elapsedSeconds >= 10 || !meetingService.transcript.isEmpty {
+                            confirmingDiscard = true
+                        } else {
+                            onCancel()
+                        }
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 20, height: 20)
+                    }
+                    .buttonStyle(PointerButtonStyle())
+                    .help("Discard recording")
+                }
+
+                if !meetingService.liveCaption.isEmpty || !meetingService.transcript.isEmpty {
+                    Button {
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+                            showsTranscriptDrawer.toggle()
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: showsTranscriptDrawer ? "chevron.down" : "chevron.right")
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(.tertiary)
+                            Text(
+                                meetingService.liveCaption.isEmpty
+                                    ? String(localized: "Transcript (\(meetingService.transcript.segments.count) segments)")
+                                    : meetingService.liveCaption
+                            )
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.head)
+                            Spacer(minLength: 0)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PointerButtonStyle())
+
+                    if showsTranscriptDrawer {
+                        Divider()
+                        ScrollView {
+                            let full = [meetingService.transcript.formattedText, meetingService.liveCaption]
+                                .filter { !$0.isEmpty }
+                                .joined(separator: "\n")
+                            Text(full)
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .textSelection(.enabled)
+                        }
+                        .frame(maxHeight: 96)
+                    }
+                }
             }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .bannerSurface()
+        .glassSurface(in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private func summarizingBanner(provider: AIProviderKind) -> some View {
@@ -119,7 +212,7 @@ struct MeetingBannerView: View {
             ProgressView()
                 .controlSize(.small)
 
-            Text("Summarizing meeting with \(provider.displayName)…")
+            Text("Summarizing with \(provider.displayName)…")
                 .font(.system(size: 12, weight: .medium))
                 .lineLimit(1)
 
@@ -132,7 +225,7 @@ struct MeetingBannerView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .bannerSurface()
+        .glassSurface(in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private func errorBanner(message: String) -> some View {
@@ -148,6 +241,23 @@ struct MeetingBannerView: View {
 
             Spacer(minLength: 4)
 
+            if message.localizedCaseInsensitiveContains("permission") {
+                Button("Privacy…") {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+                .controlSize(.small)
+            } else if message.localizedCaseInsensitiveContains("CLI")
+                        || message.localizedCaseInsensitiveContains("signed in") {
+                Button("AI Settings…") {
+                    SettingsNavigation.shared.selectedTab = .ai
+                    meetingService.clearError()
+                    openSettings()
+                }
+                .controlSize(.small)
+            }
+
             Button("Dismiss") {
                 meetingService.clearError()
             }
@@ -155,19 +265,13 @@ struct MeetingBannerView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .bannerSurface()
+        .glassSurface(in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 
-private extension View {
-    @ViewBuilder
-    func bannerSurface() -> some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-        if #available(macOS 26, *) {
-            glassEffect(.regular, in: shape)
-        } else {
-            background(.regularMaterial, in: shape)
-                .overlay(shape.stroke(.separator, lineWidth: 0.5))
-        }
+private extension MeetingService.State {
+    var isRecordingState: Bool {
+        if case .recording = self { return true }
+        return false
     }
 }

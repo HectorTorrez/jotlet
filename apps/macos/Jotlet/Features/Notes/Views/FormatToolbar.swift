@@ -111,10 +111,10 @@ struct FormatToolbar: View {
             onDismiss()
         } label: {
             Image(systemName: "xmark")
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(.white)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
                 .frame(width: 30, height: 30)
-                .background(Circle().fill(Color.black))
+                .glassSurface(in: Circle(), interactive: true)
                 .contentShape(Circle())
         }
         .buttonStyle(PointerButtonStyle())
@@ -350,8 +350,11 @@ private struct AppearanceMenuButton: View {
 
 private struct LinkButton: View {
     let controller: RichTextController
+    @Environment(\.themeAccent) private var accent
+    @AppStorage(Theme.accentPaletteKey) private var accentPalette: AccentPalette = Theme.defaultAccentPalette
     @State private var shown = false
     @State private var url = ""
+    @FocusState private var isURLFocused: Bool
 
     var body: some View {
         Button {
@@ -373,23 +376,27 @@ private struct LinkButton: View {
                     .foregroundStyle(.secondary)
                 TextField("https://example.com", text: $url)
                     .textFieldStyle(.roundedBorder)
+                    .focused($isURLFocused)
                     .onSubmit(apply)
                 HStack {
                     if controller.link != nil {
-                        Button("Remove") {
+                        Button("Remove", role: .destructive) {
                             controller.applyLink(nil)
                             shown = false
                         }
-                        .buttonStyle(PointerButtonStyle())
+                        .controlSize(.small)
                     }
                     Spacer()
                     Button("Apply", action: apply)
-                        .buttonStyle(PointerButtonStyle())
+                        .buttonStyle(.borderedProminent)
+                        .tint(accentPalette.prominentTint)
+                        .controlSize(.small)
                         .keyboardShortcut(.defaultAction)
                 }
             }
             .padding(12)
             .frame(width: 260)
+            .onAppear { isURLFocused = true }
         }
         .help(controller.hasSelection ? "Link" : "Select text to add a link")
         .accessibilityLabel("Link")
@@ -397,7 +404,7 @@ private struct LinkButton: View {
 
     private var linkColor: Color {
         if !controller.hasSelection { return .secondary }
-        return controller.link != nil ? Color.accentColor : .primary
+        return controller.link != nil ? accent : .primary
     }
 
     private func apply() {

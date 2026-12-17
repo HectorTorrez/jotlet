@@ -10,6 +10,18 @@ enum AISettings {
         return AIProviderKind(rawValue: raw)
     }
 
+    static func isEnabled(for provider: AIProviderKind, defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: provider.enabledKey) as? Bool ?? true
+    }
+
+    static func setEnabled(
+        _ enabled: Bool,
+        for provider: AIProviderKind,
+        defaults: UserDefaults = .standard
+    ) {
+        defaults.set(enabled, forKey: provider.enabledKey)
+    }
+
     static func customPath(for provider: AIProviderKind, defaults: UserDefaults = .standard) -> String {
         defaults.string(forKey: provider.customPathKey)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

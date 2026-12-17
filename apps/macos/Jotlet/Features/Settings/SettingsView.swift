@@ -1,19 +1,84 @@
 import AppKit
+import Observation
 import SwiftUI
 
+enum SettingsTab: Hashable {
+    case appearance
+    case editor
+    case ai
+    case meetings
+    case about
+}
+
+@MainActor
+@Observable
+final class SettingsNavigation {
+    static let shared = SettingsNavigation()
+    var selectedTab: SettingsTab = .appearance
+}
+
 struct SettingsView: View {
+    let aiService: AIService
+    @AppStorage("alwaysOnTop") private var alwaysOnTop = true
+    @State private var navigation = SettingsNavigation.shared
+
     var body: some View {
-        TabView {
+        TabView(selection: $navigation.selectedTab) {
             AppearanceSettingsView()
                 .tabItem { Label("Appearance", systemImage: "paintpalette") }
+                .tag(SettingsTab.appearance)
             EditorSettingsView()
                 .tabItem { Label("Editor", systemImage: "textformat") }
-            AISettingsView()
+                .tag(SettingsTab.editor)
+            AISettingsView(service: aiService)
                 .tabItem { Label("AI", systemImage: "sparkles") }
+                .tag(SettingsTab.ai)
+            MeetingsSettingsView()
+                .tabItem { Label("Meetings", systemImage: "waveform") }
+                .tag(SettingsTab.meetings)
             AboutSettingsView()
                 .tabItem { Label("About", systemImage: "info.circle") }
+                .tag(SettingsTab.about)
         }
-        .frame(width: 500, height: 400)
+        .frame(width: 540, height: 480)
+        .background(SettingsWindowLevelAccessor(alwaysOnTop: alwaysOnTop))
+    }
+}
+
+/// Keeps the Settings window above Jotlet when Jotlet is floating.
+private struct SettingsWindowLevelAccessor: NSViewRepresentable {
+    let alwaysOnTop: Bool
+
+    func makeNSView(context: Context) -> LevelView {
+        let view = LevelView()
+        view.alwaysOnTop = alwaysOnTop
+        return view
+    }
+
+    func updateNSView(_ view: LevelView, context: Context) {
+        view.alwaysOnTop = alwaysOnTop
+        view.applyLevel()
+    }
+
+    final class LevelView: NSView {
+        var alwaysOnTop = true
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            applyLevel()
+            if let window {
+                DispatchQueue.main.async {
+                    window.makeKeyAndOrderFront(nil)
+                }
+            }
+        }
+
+        func applyLevel() {
+            guard let window else { return }
+            window.level = alwaysOnTop
+                ? NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)
+                : .normal
+        }
     }
 }
 
@@ -77,24 +142,26 @@ private struct AppearanceSettingsView: View {
             }
 
             Section("Background") {
-                HStack {
-                    Text("Opacity")
-                    Spacer()
-                    Text("\(Int(backgroundOpacity * 100))%")
-                        .font(.system(size: 11, weight: .medium, design: .rounded))
-                        .foregroundStyle(.secondary)
-                        .contentTransition(.numericText())
+                VStack(spacing: 6) {
+                    HStack {
+                        Text("Opacity")
+                        Spacer()
+                        Text("\(Int(backgroundOpacity * 100))%")
+                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                            .foregroundStyle(.secondary)
+                            .contentTransition(.numericText())
+                    }
+                    Slider(value: $backgroundOpacity, in: 0...1)
+                        .controlSize(.small)
+                        .accessibilityLabel("Background opacity")
+                    HStack {
+                        Text("Glass")
+                        Spacer()
+                        Text("Solid")
+                    }
+                    .font(.system(size: 11))
+                    .foregroundStyle(.tertiary)
                 }
-                Slider(value: $backgroundOpacity, in: 0...1)
-                    .controlSize(.small)
-                    .accessibilityLabel("Background opacity")
-                HStack {
-                    Text("Glass")
-                    Spacer()
-                    Text("Solid")
-                }
-                .font(.system(size: 11))
-                .foregroundStyle(.tertiary)
             }
         }
         .formStyle(.grouped)
@@ -144,8 +211,10 @@ private struct EditorSettingsView: View {
 }
 
 private struct AboutSettingsView: View {
+    @State private var copiedPath = false
+
     private var version: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.3.0"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.4.0"
     }
 
     private var notesURL: URL {
@@ -189,9 +258,19 @@ private struct AboutSettingsView: View {
                     Button("Reveal in Finder") {
                         revealNotesFile()
                     }
-                    Button("Copy Path") {
+                    Button {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(notesURL.path, forType: .string)
+                        copiedPath = true
+                        Task {
+                            try? await Task.sleep(for: .seconds(1.5))
+                            copiedPath = false
+                        }
+                    } label: {
+                        Label(
+                            copiedPath ? "Copied" : "Copy Path",
+                            systemImage: copiedPath ? "checkmark" : "doc.on.doc"
+                        )
                     }
                 }
                 .controlSize(.small)

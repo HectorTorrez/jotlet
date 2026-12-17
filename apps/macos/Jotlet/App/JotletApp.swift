@@ -66,7 +66,7 @@ struct JotletApp: App {
         }
 
         Settings {
-            SettingsView()
+            SettingsView(aiService: aiService)
         }
     }
 }

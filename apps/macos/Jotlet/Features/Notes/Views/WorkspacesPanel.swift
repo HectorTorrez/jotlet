@@ -144,25 +144,21 @@ struct WorkspacesPanel: View {
 
     private func deleteTooltip(for workspace: Workspace) -> some View {
         HStack(spacing: 8) {
-            Text("Delete \(workspace.name) and \(workspace.noteCountLabel)?")
+            Text("Delete \(workspace.noteCountLabel)?")
                 .lineLimit(1)
+                .foregroundStyle(.primary)
             Button("Cancel") { pendingDeleteID = nil }
-                .foregroundStyle(.white.opacity(0.72))
+                .foregroundStyle(.secondary)
             Button("Delete") {
                 store.deleteWorkspace(workspace.id)
                 pendingDeleteID = nil
             }
-            .foregroundStyle(Color(red: 1, green: 0.45, blue: 0.42))
+            .foregroundStyle(.red)
         }
         .font(.system(size: 11, weight: .medium))
-        .foregroundStyle(.white)
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .frame(maxWidth: 220)
-        .background {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color.black.opacity(0.9))
-        }
+        .glassSurface(in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .buttonStyle(PointerButtonStyle())
     }
 

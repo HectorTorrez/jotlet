@@ -9,14 +9,24 @@ struct AIPanel: View {
     let onClose: () -> Void
 
     @AppStorage(AISettings.selectedProviderKey) private var selectedProviderRaw = ""
+    @AppStorage(Theme.accentPaletteKey) private var accentPalette: AccentPalette = Theme.defaultAccentPalette
     @Environment(\.themeAccent) private var accent
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     @State private var customPrompt = ""
+    @State private var highlightedPreset: AIPreset? = AIPreset.allCases.first
     @State private var hoveredPreset: AIPreset?
+    @State private var showsRawMarkdown = false
+    @State private var copiedResult = false
     @FocusState private var isPromptFocused: Bool
 
     private var hasContent: Bool {
         !noteMarkdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var prominentTint: Color {
+        accentPalette.prominentTint
     }
 
     var body: some View {
@@ -24,15 +34,16 @@ struct AIPanel: View {
             switch service.state {
             case .idle:
                 idleView
-            case .running(let label, let provider):
-                runningView(label: label, provider: provider)
+            case .running(let label, let provider, let startedAt):
+                runningView(label: label, provider: provider, startedAt: startedAt)
             case .result(let result):
                 resultView(result)
             case .error(let message):
                 errorView(message)
             }
         }
-        .frame(width: 380)
+        .frame(width: 400)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: service.state)
         .task {
             if service.statuses.values.allSatisfy({ $0 == .checking }) {
                 await service.detectProviders()
@@ -51,12 +62,12 @@ struct AIPanel: View {
             HStack(spacing: 8) {
                 ProgressView()
                     .controlSize(.small)
-                Text("Detecting local AI subscriptions…")
+                Text("Checking local AI subscriptions…")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 24)
+            .padding(.vertical, 28)
         } else if service.availableProviders.isEmpty {
             Divider()
             noProviderView
@@ -82,27 +93,72 @@ struct AIPanel: View {
             .textFieldStyle(.plain)
             .focused($isPromptFocused)
             .disabled(!hasContent || service.availableProviders.isEmpty)
-            .onSubmit(submitCustomPrompt)
+            .onSubmit(handleSubmit)
+            .onKeyPress(.downArrow) {
+                guard customPrompt.isEmpty else { return .ignored }
+                moveHighlight(by: 1)
+                return .handled
+            }
+            .onKeyPress(.upArrow) {
+                guard customPrompt.isEmpty else { return .ignored }
+                moveHighlight(by: -1)
+                return .handled
+            }
 
             if !customPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Button {
+                    customPrompt = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.tertiary)
+                }
+                .buttonStyle(PointerButtonStyle())
+                .accessibilityLabel("Clear prompt")
+
                 Button(action: submitCustomPrompt) {
                     Image(systemName: "arrow.up.circle.fill")
-                        .font(.system(size: 15))
-                        .foregroundStyle(accent)
+                        .font(.system(size: 16))
+                        .foregroundStyle(prominentTint)
                 }
                 .buttonStyle(PointerButtonStyle())
                 .disabled(!hasContent || service.availableProviders.isEmpty)
                 .accessibilityLabel("Run prompt")
+            } else {
+                Text(isSelection ? "Selection" : "Note")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(Color.primary.opacity(0.07)))
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .onAppear { isPromptFocused = true }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background {
+            RoundedRectangle(cornerRadius: Theme.fieldCornerRadius, style: .continuous)
+                .fill(Color.primary.opacity(0.06))
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: Theme.fieldCornerRadius, style: .continuous)
+                .strokeBorder(
+                    isPromptFocused ? accent.opacity(0.55) : Color.primary.opacity(0.06),
+                    lineWidth: isPromptFocused ? 1.25 : 0.5
+                )
+        }
+        .padding(10)
+        .onAppear {
+            isPromptFocused = true
+            if highlightedPreset == nil {
+                highlightedPreset = AIPreset.allCases.first
+            }
+        }
     }
 
     private var presetList: some View {
         VStack(spacing: Theme.rowSpacing) {
             ForEach(AIPreset.allCases) { preset in
+                let isSelected = customPrompt.isEmpty && highlightedPreset == preset
                 let isHovered = hoveredPreset == preset
                 Button {
                     service.run(preset: preset, noteMarkdown: noteMarkdown, isSelection: isSelection)
@@ -124,7 +180,11 @@ struct AIPanel: View {
                     .padding(.vertical, 6)
                     .background {
                         RoundedRectangle(cornerRadius: Theme.rowCornerRadius, style: .continuous)
-                            .fill(isHovered && hasContent ? accent.opacity(0.14) : .clear)
+                            .fill(
+                                hasContent
+                                    ? (isSelected ? accent.opacity(0.18) : (isHovered ? accent.opacity(0.09) : .clear))
+                                    : .clear
+                            )
                     }
                     .contentShape(Rectangle())
                 }
@@ -132,6 +192,9 @@ struct AIPanel: View {
                 .disabled(!hasContent)
                 .onHover { hovering in
                     hoveredPreset = hovering ? preset : (hoveredPreset == preset ? nil : hoveredPreset)
+                    if hovering {
+                        highlightedPreset = preset
+                    }
                 }
             }
         }
@@ -139,7 +202,7 @@ struct AIPanel: View {
     }
 
     private var footerBar: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             if let active = service.activeProvider {
                 if service.availableProviders.count > 1 {
                     Menu {
@@ -154,8 +217,12 @@ struct AIPanel: View {
                                 }
                             }
                         }
+                        Divider()
+                        Button("Manage Agents…") {
+                            openAISettings()
+                        }
                     } label: {
-                        HStack(spacing: 4) {
+                        HStack(spacing: 5) {
                             Circle()
                                 .fill(.green)
                                 .frame(width: 6, height: 6)
@@ -169,14 +236,18 @@ struct AIPanel: View {
                     .menuStyle(.borderlessButton)
                     .fixedSize()
                 } else {
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(.green)
-                            .frame(width: 6, height: 6)
-                        Text(active.displayName)
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.secondary)
+                    Button(action: openAISettings) {
+                        HStack(spacing: 5) {
+                            Circle()
+                                .fill(.green)
+                                .frame(width: 6, height: 6)
+                            Text(active.displayName)
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(.secondary)
+                        }
                     }
+                    .buttonStyle(PointerButtonStyle())
+                    .help("Configure AI agents")
                 }
             }
 
@@ -187,13 +258,28 @@ struct AIPanel: View {
                     .font(.system(size: 11))
                     .foregroundStyle(.tertiary)
             } else {
-                Text(isSelection ? "Using selection" : "Full note")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.tertiary)
+                HStack(spacing: 8) {
+                    keyHint("↑↓", "Select")
+                    keyHint("↵", "Run")
+                }
             }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+    }
+
+    private func keyHint(_ keys: String, _ label: String) -> some View {
+        HStack(spacing: 4) {
+            Text(keys)
+                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 4)
+                .padding(.vertical, 1)
+                .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color.primary.opacity(0.07)))
+            Text(label)
+                .font(.system(size: 10.5))
+                .foregroundStyle(.tertiary)
+        }
     }
 
     private var noProviderView: some View {
@@ -203,48 +289,75 @@ struct AIPanel: View {
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(.secondary)
 
-            Text("No local AI CLI detected")
-                .font(.system(size: 13, weight: .semibold))
+            if let signedOut = service.signedOutProviders.first {
+                Text("\(signedOut.displayName) isn’t signed in")
+                    .font(.system(size: 13, weight: .semibold))
 
-            Text("Install Claude Code, Codex, or Gemini CLI and sign in with your subscription — no API keys needed.")
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 16)
+                Text("Sign in with your subscription to use AI actions right inside Jotlet.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 18)
 
-            HStack(spacing: 8) {
-                Button("AI Settings…") {
-                    onClose()
-                    openSettings()
+                HStack(spacing: 8) {
+                    Button("Sign In to \(signedOut.shortName)") {
+                        service.signIn(provider: signedOut)
+                        onClose()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(prominentTint)
+                    .controlSize(.small)
+
+                    Button("AI Settings…", action: openAISettings)
+                        .controlSize(.small)
                 }
-                .controlSize(.small)
+            } else {
+                Text("No active AI agent")
+                    .font(.system(size: 13, weight: .semibold))
 
-                Button("Re-scan") {
-                    Task { await service.detectProviders() }
+                Text("Enable or install Claude Code, Codex, or Gemini CLI in Settings — no API keys needed.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 18)
+
+                HStack(spacing: 8) {
+                    Button("AI Settings…", action: openAISettings)
+                        .buttonStyle(.borderedProminent)
+                        .tint(prominentTint)
+                        .controlSize(.small)
+
+                    Button("Re-scan") {
+                        Task { await service.detectProviders() }
+                    }
+                    .controlSize(.small)
                 }
-                .controlSize(.small)
             }
-            .padding(.top, 2)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 20)
+        .padding(.vertical, 24)
     }
 
     // MARK: - Running
 
-    private func runningView(label: String, provider: AIProviderKind) -> some View {
-        VStack(spacing: 12) {
+    private func runningView(label: String, provider: AIProviderKind, startedAt: Date) -> some View {
+        VStack(spacing: 14) {
             ProgressView()
                 .controlSize(.regular)
 
-            VStack(spacing: 3) {
+            VStack(spacing: 4) {
                 Text(label)
                     .font(.system(size: 13, weight: .semibold))
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
-                Text("Running with \(provider.displayName)…")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+
+                TimelineView(.periodic(from: startedAt, by: 1)) { context in
+                    let seconds = max(0, Int(context.date.timeIntervalSince(startedAt)))
+                    Text("Running with \(provider.displayName) · \(seconds)s")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .contentTransition(.numericText())
+                }
             }
 
             Button("Cancel") {
@@ -252,7 +365,7 @@ struct AIPanel: View {
             }
             .controlSize(.small)
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, minHeight: 210)
         .padding(24)
     }
 
@@ -275,7 +388,32 @@ struct AIPanel: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
 
-                Spacer()
+                Spacer(minLength: 4)
+
+                Button {
+                    showsRawMarkdown.toggle()
+                } label: {
+                    Text(showsRawMarkdown ? "Preview" : "Raw")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Color.primary.opacity(0.07)))
+                }
+                .buttonStyle(PointerButtonStyle())
+                .help(showsRawMarkdown ? "Show formatted preview" : "Show raw Markdown")
+
+                if service.canRetry {
+                    Button {
+                        service.retryLastRequest()
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(PointerButtonStyle())
+                    .help("Regenerate")
+                }
 
                 Text(result.provider.shortName)
                     .font(.system(size: 10, weight: .medium))
@@ -290,101 +428,100 @@ struct AIPanel: View {
             Divider()
 
             ScrollView {
-                Text(result.markdown)
-                    .font(.system(size: 12))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .textSelection(.enabled)
-                    .padding(12)
+                Group {
+                    if showsRawMarkdown {
+                        Text(result.markdown)
+                            .font(.system(size: 11.5, design: .monospaced))
+                    } else {
+                        Text(renderedMarkdown(result.markdown))
+                            .font(.system(size: 12.5))
+                            .lineSpacing(3)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .textSelection(.enabled)
+                .padding(12)
             }
-            .frame(maxHeight: 280)
+            .frame(minHeight: 140, maxHeight: 290)
 
             Divider()
 
-            HStack(spacing: 6) {
-                applyButton(
-                    title: primaryTitle(for: result),
-                    mode: result.defaultApplyMode,
-                    result: result,
-                    isPrimary: true
-                )
-
-                if result.defaultApplyMode != .newNote {
-                    applyButton(
-                        title: "New Note",
-                        mode: .newNote,
-                        result: result,
-                        isPrimary: false
-                    )
+            HStack(spacing: 8) {
+                Button(primaryTitle(for: result)) {
+                    apply(result, mode: result.defaultApplyMode)
                 }
+                .buttonStyle(.borderedProminent)
+                .tint(prominentTint)
+                .controlSize(.small)
 
-                if result.defaultApplyMode != .replace {
-                    applyButton(
-                        title: result.isSelection ? "Replace Selection" : "Replace",
-                        mode: .replace,
-                        result: result,
-                        isPrimary: false
-                    )
+                Menu {
+                    Button("New Note") { apply(result, mode: .newNote) }
+                    Button(result.isSelection ? "Replace Selection" : "Replace Note") {
+                        apply(result, mode: .replace)
+                    }
+                    Divider()
+                    Button("Insert at Top") { apply(result, mode: .insertTop) }
+                    Button("Insert at Bottom") { apply(result, mode: .insertBottom) }
+                } label: {
+                    Text("More")
+                        .font(.system(size: 11.5, weight: .medium))
                 }
+                .controlSize(.small)
+                .fixedSize()
 
                 Spacer(minLength: 4)
 
                 Button {
                     onCopy(result.markdown)
-                    service.reset()
-                    onClose()
+                    copiedResult = true
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(900))
+                        copiedResult = false
+                        service.reset()
+                        onClose()
+                    }
                 } label: {
-                    Image(systemName: "doc.on.doc")
-                        .font(.system(size: 11, weight: .medium))
+                    Label(
+                        copiedResult ? "Copied" : "Copy",
+                        systemImage: copiedResult ? "checkmark" : "doc.on.doc"
+                    )
                 }
                 .controlSize(.small)
-                .help("Copy Markdown")
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
         }
     }
 
+    private func renderedMarkdown(_ source: String) -> AttributedString {
+        let options = AttributedString.MarkdownParsingOptions(
+            interpretedSyntax: .inlineOnlyPreservingWhitespace
+        )
+        return (try? AttributedString(markdown: source, options: options)) ?? AttributedString(source)
+    }
+
     private func primaryTitle(for result: AIResult) -> String {
         switch result.defaultApplyMode {
-        case .newNote: String(localized: "New Note")
-        case .replace: result.isSelection ? String(localized: "Replace Selection") : String(localized: "Replace")
+        case .newNote: String(localized: "Create Note")
+        case .replace: result.isSelection ? String(localized: "Replace Selection") : String(localized: "Replace Note")
         case .insertTop: String(localized: "Insert at Top")
         case .insertBottom: String(localized: "Insert at Bottom")
         }
     }
 
-    @ViewBuilder
-    private func applyButton(
-        title: String,
-        mode: AIApplyMode,
-        result: AIResult,
-        isPrimary: Bool
-    ) -> some View {
-        if isPrimary {
-            Button(title) {
-                onApply(result, mode)
-                service.reset()
-                onClose()
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(accent)
-            .controlSize(.small)
-        } else {
-            Button(title) {
-                onApply(result, mode)
-                service.reset()
-                onClose()
-            }
-            .controlSize(.small)
-        }
+    private func apply(_ result: AIResult, mode: AIApplyMode) {
+        customPrompt = ""
+        onApply(result, mode)
+        service.reset()
+        onClose()
     }
 
     // MARK: - Error
 
     private func errorView(_ message: String) -> some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 20))
+                .font(.system(size: 22))
                 .foregroundStyle(.orange)
 
             Text(message)
@@ -392,7 +529,7 @@ struct AIPanel: View {
                 .foregroundStyle(.primary)
                 .multilineTextAlignment(.center)
                 .textSelection(.enabled)
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 16)
 
             HStack(spacing: 8) {
                 Button("Back") {
@@ -400,22 +537,53 @@ struct AIPanel: View {
                 }
                 .controlSize(.small)
 
-                Button("AI Settings…") {
-                    service.reset()
-                    onClose()
-                    openSettings()
+                if service.canRetry {
+                    Button("Try Again") {
+                        service.retryLastRequest()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(prominentTint)
+                    .controlSize(.small)
                 }
-                .controlSize(.small)
+
+                Button("AI Settings…", action: openAISettings)
+                    .controlSize(.small)
             }
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, minHeight: 170)
         .padding(20)
+    }
+
+    // MARK: - Actions
+
+    private func handleSubmit() {
+        let trimmed = customPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            submitCustomPrompt()
+        } else if let preset = highlightedPreset, hasContent {
+            service.run(preset: preset, noteMarkdown: noteMarkdown, isSelection: isSelection)
+        }
     }
 
     private func submitCustomPrompt() {
         let trimmed = customPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, hasContent else { return }
-        customPrompt = ""
         service.runCustom(prompt: trimmed, noteMarkdown: noteMarkdown, isSelection: isSelection)
+    }
+
+    private func moveHighlight(by delta: Int) {
+        let presets = AIPreset.allCases
+        guard !presets.isEmpty else { return }
+        guard let current = highlightedPreset, let index = presets.firstIndex(of: current) else {
+            highlightedPreset = presets.first
+            return
+        }
+        highlightedPreset = presets[(index + delta + presets.count) % presets.count]
+    }
+
+    private func openAISettings() {
+        SettingsNavigation.shared.selectedTab = .ai
+        onClose()
+        openSettings()
     }
 }

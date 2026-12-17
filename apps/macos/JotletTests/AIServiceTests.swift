@@ -72,7 +72,40 @@ struct CLIProviderTests {
         let message = CLIProvider.friendlyErrorMessage(for: error, provider: .claude)
 
         #expect(message.contains("Claude Code"))
-        #expect(message.contains("claude"))
+        #expect(message.contains("Settings"))
+    }
+
+    @Test
+    func parsesClaudeAndCodexAuthStatus() {
+        let claudeJSON = """
+        {"loggedIn":true,"email":"user@example.com","planTier":"pro"}
+        """
+        let claudeParsed = CLIProvider.parseAuthStatus(
+            provider: .claude,
+            stdout: claudeJSON,
+            stderr: "",
+            exitCode: 0
+        )
+        #expect(claudeParsed.signedIn)
+        #expect(claudeParsed.account?.plan == "Pro")
+        #expect(claudeParsed.account?.email == "user@example.com")
+
+        let codexParsed = CLIProvider.parseAuthStatus(
+            provider: .codex,
+            stdout: "Logged in using ChatGPT",
+            stderr: "",
+            exitCode: 0
+        )
+        #expect(codexParsed.signedIn)
+        #expect(codexParsed.account?.plan == "ChatGPT")
+
+        let codexLoggedOut = CLIProvider.parseAuthStatus(
+            provider: .codex,
+            stdout: "Not logged in",
+            stderr: "",
+            exitCode: 1
+        )
+        #expect(!codexLoggedOut.signedIn)
     }
 }
 
@@ -205,6 +238,29 @@ struct AIServiceTests {
             .gemini: .notInstalled
         ])
 
+        #expect(service.activeProvider == .codex)
+    }
+
+    @Test
+    func disablingAnAgentExcludesItFromAvailableProviders() {
+        let defaults = makeDefaults()
+        let service = AIService(
+            runner: MockRunner { _ in
+                CLIProcessResult(stdout: "ok", stderr: "", exitCode: 0, outputFileText: nil)
+            },
+            defaults: defaults
+        )
+        service.setDetectedStatuses([
+            .claude: .ready(path: "/fake/claude", account: AIAccountInfo(plan: "Pro", email: nil)),
+            .codex: .ready(path: "/fake/codex", account: AIAccountInfo(plan: "ChatGPT", email: nil)),
+            .gemini: .notInstalled
+        ])
+
+        #expect(service.availableProviders == [.claude, .codex])
+        service.setProviderEnabled(false, for: .claude)
+
+        #expect(service.statuses[.claude] == .disabled(path: "/fake/claude"))
+        #expect(service.availableProviders == [.codex])
         #expect(service.activeProvider == .codex)
     }
 

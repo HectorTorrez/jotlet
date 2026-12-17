@@ -41,6 +41,14 @@ enum AccentPalette: String, CaseIterable, Identifiable {
         case .teal: .teal
         }
     }
+
+    /// Higher-contrast tint for `.borderedProminent` buttons where `.gray` looks washed out.
+    var prominentTint: Color {
+        switch self {
+        case .graphite: Color(red: 0.34, green: 0.36, blue: 0.42)
+        default: color
+        }
+    }
 }
 
 /// Shared visual language for Jotlet's floating panels and chrome.
@@ -150,5 +158,18 @@ extension EnvironmentValues {
     var themeAccent: Color {
         get { self[ThemeAccentKey.self] }
         set { self[ThemeAccentKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// Shared frosted-glass surface across floating chrome, toolbars, and banners.
+    @ViewBuilder
+    func glassSurface(in shape: some Shape, interactive: Bool = false) -> some View {
+        if #available(macOS 26, *) {
+            glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
+        } else {
+            background(.regularMaterial, in: shape)
+                .overlay(shape.stroke(.separator, lineWidth: 0.5))
+        }
     }
 }

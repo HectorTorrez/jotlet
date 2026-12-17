@@ -19,6 +19,7 @@ struct NotesView: View {
     @State private var panel: NotesPanel?
     @State private var notesListedAt = Date()
     @State private var showsCopyConfirmation = false
+    @State private var copyFeedbackTask: Task<Void, Never>?
     @State private var isHovering = false
     @State private var isWorkspaceHovering = false
     @State private var isFormatBarPinned = false
@@ -194,7 +195,7 @@ struct NotesView: View {
                 Image(systemName: "chevron.down")
                     .font(.system(size: 8, weight: .bold))
                     .foregroundStyle(.secondary)
-                    .rotationEffect(.degrees(isWorkspaceHovering ? -180 : 0))
+                    .rotationEffect(.degrees(panel == .workspaces ? -180 : 0))
             }
             .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(.primary)
@@ -227,10 +228,12 @@ struct NotesView: View {
                     systemImage: meetingService.isRecording ? "stop.circle.fill" : "waveform",
                     help: meetingService.isRecording
                         ? "Stop & Summarize Meeting (⇧⌘R)"
-                        : "Record & Summarize Meeting (⇧⌘R)"
+                        : "Record & Summarize Meeting (⇧⌘R)",
+                    activeTint: meetingService.isRecording ? .red : nil
                 ) {
                     toggleMeeting()
                 }
+                .disabled(meetingService.isSummarizing)
 
                 ChromeButton(systemImage: "sparkles", help: "AI Assistant (⌘J)") {
                     panel = .ai
@@ -282,7 +285,7 @@ struct NotesView: View {
                 }
             }
             .padding(3)
-            .glass(in: Capsule())
+            .glassSurface(in: Capsule())
         }
         .fixedSize()
     }
@@ -291,12 +294,21 @@ struct NotesView: View {
     private var placeholder: some View {
         if note.isEmpty {
             Text("Start writing…")
-                .font(.system(size: fontSize))
+                .font(placeholderFont)
                 .foregroundStyle(.secondary)
                 .padding(.leading, NotesTextEditor.horizontalInset)
                 .padding(.top, NotesTextEditor.topInset)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
+        }
+    }
+
+    private var placeholderFont: Font {
+        switch fontFamily {
+        case .system: .system(size: fontSize)
+        case .serif: .system(size: fontSize, design: .serif)
+        case .rounded: .system(size: fontSize, design: .rounded)
+        case .monospaced: .system(size: fontSize, design: .monospaced)
         }
     }
 
@@ -355,7 +367,7 @@ struct NotesView: View {
             if showsCopyConfirmation {
                 Image(systemName: "checkmark.circle.fill")
                     .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(.teal)
+                    .foregroundStyle(accent)
                     .transition(.scale.combined(with: .opacity))
             }
             Text(showsCopyConfirmation ? "Copied" : wordCountLabel)
@@ -365,7 +377,7 @@ struct NotesView: View {
         .foregroundStyle(.secondary)
         .padding(.horizontal, 12)
         .frame(height: 28)
-        .glass(in: Capsule())
+        .glassSurface(in: Capsule())
         .allowsHitTesting(false)
     }
 
@@ -380,7 +392,7 @@ struct NotesView: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.primary)
                 .frame(width: 32, height: 32)
-                .glass(in: Circle(), interactive: true)
+                .glassSurface(in: Circle(), interactive: true)
         }
         .buttonStyle(PointerButtonStyle())
         .help("Text Options")
@@ -516,11 +528,13 @@ struct NotesView: View {
 
     private func confirmCopy(_ announcement: String) {
         AccessibilityAnnouncement.post(announcement)
+        copyFeedbackTask?.cancel()
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) {
             showsCopyConfirmation = true
         }
-        Task {
+        copyFeedbackTask = Task {
             try? await Task.sleep(for: .seconds(1.2))
+            guard !Task.isCancelled else { return }
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
                 showsCopyConfirmation = false
             }
@@ -528,35 +542,33 @@ struct NotesView: View {
     }
 }
 
-private extension View {
-    @ViewBuilder
-    func glass(in shape: some Shape, interactive: Bool = false) -> some View {
-        if #available(macOS 26, *) {
-            glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
-        } else {
-            background(.regularMaterial, in: shape)
-                .overlay(shape.stroke(.separator, lineWidth: 0.5))
-        }
-    }
-}
-
 private struct ChromeButton: View {
     let systemImage: String
     let help: String
+    var activeTint: Color? = nil
     let action: () -> Void
 
     @Environment(\.themeAccent) private var accent
     @State private var isHovering = false
 
+    private var foregroundColor: Color {
+        if let activeTint { return activeTint }
+        return isHovering ? accent : .primary
+    }
+
     var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(isHovering ? accent : .primary)
+                .foregroundStyle(foregroundColor)
                 .frame(width: 30, height: 24)
                 .background {
                     Capsule(style: .continuous)
-                        .fill(isHovering ? accent.opacity(0.18) : .clear)
+                        .fill(
+                            activeTint != nil
+                                ? activeTint!.opacity(isHovering ? 0.22 : 0.14)
+                                : (isHovering ? accent.opacity(0.18) : .clear)
+                        )
                 }
                 .contentShape(Capsule())
         }
