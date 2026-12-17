@@ -6,6 +6,7 @@ enum NoteAction: String, CaseIterable, Identifiable {
     case toggleMeeting
     case newNote
     case duplicateNote
+    case moveToWorkspace
     case switchWorkspace
     case browseNotes
     case copyNote
@@ -22,6 +23,7 @@ enum NoteAction: String, CaseIterable, Identifiable {
         case .toggleMeeting: String(localized: "Record / Summarize Meeting")
         case .newNote: String(localized: "New Note")
         case .duplicateNote: String(localized: "Duplicate Note")
+        case .moveToWorkspace: String(localized: "Move to Workspace")
         case .switchWorkspace: String(localized: "Workspaces")
         case .browseNotes: String(localized: "Browse Notes")
         case .copyNote: String(localized: "Copy Note")
@@ -38,6 +40,7 @@ enum NoteAction: String, CaseIterable, Identifiable {
         case .toggleMeeting: "waveform"
         case .newNote: "square.and.pencil"
         case .duplicateNote: "plus.square.on.square"
+        case .moveToWorkspace: "rectangle.portrait.and.arrow.right"
         case .switchWorkspace: "square.stack.3d.up.fill"
         case .browseNotes: "square.stack.fill"
         case .copyNote: "doc.on.doc.fill"
@@ -54,6 +57,7 @@ enum NoteAction: String, CaseIterable, Identifiable {
         case .toggleMeeting: .red
         case .newNote: .orange
         case .duplicateNote: .blue
+        case .moveToWorkspace: .indigo
         case .switchWorkspace: .purple
         case .browseNotes: .blue
         case .copyNote: .teal
@@ -70,6 +74,7 @@ enum NoteAction: String, CaseIterable, Identifiable {
         case .toggleMeeting: KeyboardShortcut("r", modifiers: [.command, .shift])
         case .newNote: KeyboardShortcut("n")
         case .duplicateNote: KeyboardShortcut("d", modifiers: [.command, .shift])
+        case .moveToWorkspace: KeyboardShortcut("m", modifiers: [.command, .control])
         case .switchWorkspace: KeyboardShortcut("o", modifiers: [.command, .shift])
         case .browseNotes: KeyboardShortcut("p")
         case .copyNote: KeyboardShortcut("c", modifiers: [.command, .shift])
@@ -86,6 +91,7 @@ enum NoteAction: String, CaseIterable, Identifiable {
         case .toggleMeeting: ["⇧", "⌘", "R"]
         case .newNote: ["⌘", "N"]
         case .duplicateNote: ["⇧", "⌘", "D"]
+        case .moveToWorkspace: ["⌃", "⌘", "M"]
         case .switchWorkspace: ["⇧", "⌘", "O"]
         case .browseNotes: ["⌘", "P"]
         case .copyNote: ["⇧", "⌘", "C"]
@@ -102,6 +108,7 @@ enum NotesPanel {
     case actions
     case notes
     case workspaces
+    case moveNote
     case trash
     case storage
 }

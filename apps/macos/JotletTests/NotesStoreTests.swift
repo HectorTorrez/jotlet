@@ -140,10 +140,29 @@ struct NotesStoreTests {
         #expect(store.selectedWorkspaceID == workID)
         #expect(store.selectedNote.content == "")
         #expect(store.workspaces.first(where: { $0.id == workID })?.notes.count == 1)
-        #expect(
-            store.workspaces.first(where: { $0.id == personalID })?
-                .notes.contains(where: { $0.id == movedID }) == true
-        )
+        let personal = try #require(store.workspaces.first(where: { $0.id == personalID }))
+        #expect(personal.notes.count == 1)
+        #expect(personal.notes.first?.id == movedID)
+        #expect(personal.selectedNoteID == movedID)
+    }
+
+    @Test
+    func movingANoteToANewWorkspaceCreatesItAndMovesTheNote() throws {
+        let store = NotesStore(now: { self.epoch })
+        let personalID = store.selectedWorkspaceID
+        store.updateSelectedContent("Project spec", richTextData: nil)
+        let noteID = store.selectedID
+
+        #expect(store.moveNote(noteID, toNewWorkspaceNamed: "   ") == nil)
+
+        let created = try #require(store.moveNote(noteID, toNewWorkspaceNamed: "Projects"))
+
+        #expect(created.name == "Projects")
+        #expect(created.notes.count == 1)
+        #expect(created.notes.first?.id == noteID)
+        #expect(created.selectedNoteID == noteID)
+        #expect(store.selectedWorkspaceID == personalID)
+        #expect(store.selectedNote.isEmpty)
     }
 
     @Test

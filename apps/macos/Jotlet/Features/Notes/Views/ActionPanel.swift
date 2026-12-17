@@ -40,7 +40,7 @@ struct ActionPanel: View {
     private func isEnabled(_ action: NoteAction) -> Bool {
         switch action {
         case .restoreLastDeleted: store.lastDeleted != nil
-        case .copyNote, .copyAsMarkdown, .duplicateNote: !store.selectedNote.isEmpty
+        case .copyNote, .copyAsMarkdown, .duplicateNote, .moveToWorkspace: !store.selectedNote.isEmpty
         case .aiAssistant, .toggleMeeting, .newNote, .switchWorkspace, .browseNotes, .deleteNote, .trash: true
         }
     }
@@ -49,6 +49,7 @@ struct ActionPanel: View {
         switch action {
         case .restoreLastDeleted: store.lastDeleted?.title
         case .switchWorkspace: store.activeWorkspace.name
+        case .moveToWorkspace: store.workspaces.count > 1 ? LocalizedCount.workspaces(store.workspaces.count - 1) : String(localized: "New workspace")
         case .browseNotes: LocalizedCount.notes(store.notes.count)
         case .trash: LocalizedCount.deletedNotes(store.trashCount)
         default: nil

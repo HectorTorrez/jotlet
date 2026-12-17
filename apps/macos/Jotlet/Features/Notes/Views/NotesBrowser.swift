@@ -5,6 +5,7 @@ struct NotesBrowser: View {
     /// Captured when the list opens, so the labels stay put until the next open.
     let listedAt: Date
     let onSelect: (Note.ID) -> Void
+    var onMove: ((Note.ID, Workspace) -> Void)? = nil
 
     @State private var scope: Scope = .workspace
     @State private var searchQuery = ""
@@ -145,7 +146,7 @@ struct NotesBrowser: View {
                         .font(.system(size: 11))
                         .lineLimit(1)
                     }
-                    .padding(.trailing, 52)
+                    .padding(.trailing, store.workspaces.count > 1 ? 76 : 52)
                     .contextMenu {
                         Button(result.note.isPinned ? "Unpin" : "Pin") {
                             store.togglePin(result.note.id)
@@ -161,7 +162,7 @@ struct NotesBrowser: View {
                                     }
                                 ) { workspace in
                                     Button(workspace.name) {
-                                        store.moveNote(result.note.id, to: workspace.id)
+                                        move(result.note.id, to: workspace)
                                     }
                                 }
                             }
@@ -174,6 +175,13 @@ struct NotesBrowser: View {
                 },
                 trailing: { result in
                     HStack(spacing: 0) {
+                        if store.workspaces.count > 1 {
+                            MoveNoteMenuButton(
+                                workspaces: store.workspaces.filter { $0.id != result.workspaceID }
+                            ) { workspace in
+                                move(result.note.id, to: workspace)
+                            }
+                        }
                         RowActionButton(
                             systemImage: result.note.isPinned ? "pin.fill" : "pin",
                             help: result.note.isPinned ? "Unpin" : "Pin",
@@ -194,6 +202,12 @@ struct NotesBrowser: View {
             )
         }
         .frame(width: 380)
+    }
+
+    private func move(_ noteID: Note.ID, to workspace: Workspace) {
+        if store.moveNote(noteID, to: workspace.id) {
+            onMove?(noteID, workspace)
+        }
     }
 
     private func characterLabel(for note: Note) -> String {
@@ -262,6 +276,39 @@ struct RowActionButton: View {
         .buttonStyle(PointerButtonStyle())
         .help(help)
         .accessibilityLabel(help)
+        .onHover { isHovering = $0 }
+    }
+}
+
+private struct MoveNoteMenuButton: View {
+    let workspaces: [Workspace]
+    let onMove: (Workspace) -> Void
+
+    @State private var isHovering = false
+
+    var body: some View {
+        Menu {
+            ForEach(workspaces) { workspace in
+                Button(workspace.name) {
+                    onMove(workspace)
+                }
+            }
+        } label: {
+            Image(systemName: "rectangle.portrait.and.arrow.right")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 24, height: 24)
+                .background {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(Color.primary.opacity(isHovering ? 0.08 : 0))
+                }
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Move to Workspace")
+        .accessibilityLabel("Move to Workspace")
         .onHover { isHovering = $0 }
     }
 }

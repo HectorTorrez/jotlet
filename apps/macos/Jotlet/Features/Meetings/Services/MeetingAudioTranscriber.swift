@@ -64,9 +64,7 @@ final class MeetingAudioTranscriber: MeetingTranscribing {
         let engine = AVAudioEngine()
         let inputNode = engine.inputNode
         let inputFormat = inputNode.outputFormat(forBus: 0)
-        inputNode.installTap(onBus: 0, bufferSize: 2048, format: inputFormat) { buffer, _ in
-            micChannel.append(buffer)
-        }
+        Self.installMicTap(on: inputNode, format: inputFormat, channel: micChannel)
         engine.prepare()
         do {
             try engine.start()
@@ -92,9 +90,7 @@ final class MeetingAudioTranscriber: MeetingTranscribing {
             let tap = SystemAudioTap()
             do {
                 sysChannel.startRotation()
-                try tap.start { buffer in
-                    sysChannel.append(buffer)
-                }
+                try Self.startSystemTap(tap, channel: sysChannel)
                 self.systemChannel = sysChannel
                 self.systemTap = tap
                 systemAudioActive = true
@@ -164,6 +160,27 @@ final class MeetingAudioTranscriber: MeetingTranscribing {
             .filter { !$0.isEmpty }
             .joined(separator: " ")
         onUpdate?(transcript, combinedLive)
+    }
+
+    /// Installed from a `nonisolated` context so Swift 6 does not assert `@MainActor`
+    /// isolation when CoreAudio invokes the tap callback on its real-time audio queue.
+    nonisolated private static func installMicTap(
+        on inputNode: AVAudioInputNode,
+        format: AVAudioFormat,
+        channel: SpeechChannel
+    ) {
+        inputNode.installTap(onBus: 0, bufferSize: 2048, format: format) { buffer, _ in
+            channel.append(buffer)
+        }
+    }
+
+    nonisolated private static func startSystemTap(
+        _ tap: SystemAudioTap,
+        channel: SpeechChannel
+    ) throws {
+        try tap.start { buffer in
+            channel.append(buffer)
+        }
     }
 
     private func requestMicrophoneAccess() async -> Bool {

@@ -91,7 +91,7 @@ struct NotesTextEditor: NSViewRepresentable {
         context.coordinator.textView = textView
         applyPreferences(to: textView)
         context.coordinator.noteID = noteID
-        textView.activeUndoManager = context.coordinator.undoManager(for: noteID)
+        textView.activeUndoManager = context.coordinator.noteUndoManager(for: noteID)
         context.coordinator.appliedFontSize = fontSize
         context.coordinator.appliedFontFamily = preferences.fontFamily
         controller.baseFontSize = fontSize
@@ -117,12 +117,21 @@ struct NotesTextEditor: NSViewRepresentable {
             scrollView.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: bottomInset, right: 0)
         }
 
-        textView.insertionPointColor = NSColor(caretColor)
-        textView.setAccessibilityLabel(accessibilityLabel)
+        if coordinator.appliedCaretColor != caretColor {
+            coordinator.appliedCaretColor = caretColor
+            textView.insertionPointColor = NSColor(caretColor)
+        }
+        if coordinator.appliedAccessibilityLabel != accessibilityLabel {
+            coordinator.appliedAccessibilityLabel = accessibilityLabel
+            textView.setAccessibilityLabel(accessibilityLabel)
+        }
+        if coordinator.appliedPreferences != preferences {
+            coordinator.appliedPreferences = preferences
+            applyPreferences(to: textView)
+        }
         textView.baseFontSize = fontSize
         textView.fontFamily = preferences.fontFamily
         textView.richTextController = controller
-        applyPreferences(to: textView)
         controller.baseFontSize = fontSize
         controller.fontFamily = preferences.fontFamily
 
@@ -132,7 +141,7 @@ struct NotesTextEditor: NSViewRepresentable {
             coordinator.appliedFontSize = fontSize
             coordinator.appliedFontFamily = preferences.fontFamily
             textView.pendingParagraphStyle = nil
-            textView.activeUndoManager = coordinator.undoManager(for: noteID)
+            textView.activeUndoManager = coordinator.noteUndoManager(for: noteID)
             coordinator.loadContent(into: textView)
             controller.restyleFonts()
             textView.setSelectedRange(NSRange(location: 0, length: 0))
@@ -167,6 +176,9 @@ struct NotesTextEditor: NSViewRepresentable {
         var noteID: Note.ID?
         var appliedFontSize: CGFloat = 0
         var appliedFontFamily: EditorFontFamily = .system
+        var appliedCaretColor: Color?
+        var appliedAccessibilityLabel: String?
+        var appliedPreferences: EditorPreferences?
         weak var textView: NSTextView?
 
         private var archiveTask: Task<Void, Never>?
@@ -176,7 +188,7 @@ struct NotesTextEditor: NSViewRepresentable {
         nonisolated(unsafe) private var terminationObserver: NSObjectProtocol?
         nonisolated(unsafe) private var scrollObserver: NSObjectProtocol?
 
-        func undoManager(for id: Note.ID) -> UndoManager {
+        func noteUndoManager(for id: Note.ID) -> UndoManager {
             if let existing = undoManagers[id] {
                 undoManagerOrder.removeAll { $0 == id }
                 undoManagerOrder.append(id)

@@ -29,6 +29,7 @@ final class WindowChromeView: NSView {
     var onHoverChange: ((Bool) -> Void)?
     private var trackingArea: NSTrackingArea?
     private var reportedTitleBarHeight: CGFloat = -1
+    private var appliedAlwaysOnTop: Bool?
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -52,6 +53,7 @@ final class WindowChromeView: NSView {
         AppWindow.storedWindow = window
         window.setFrameAutosaveName("JotletMainWindow")
         clampToVisibleScreen(window)
+        appliedAlwaysOnTop = nil
         applyLevel()
 
         DispatchQueue.main.async { [weak self] in
@@ -63,7 +65,8 @@ final class WindowChromeView: NSView {
     }
 
     func applyLevel() {
-        guard let window else { return }
+        guard let window, appliedAlwaysOnTop != alwaysOnTop else { return }
+        appliedAlwaysOnTop = alwaysOnTop
         window.level = alwaysOnTop ? .floating : .normal
         if alwaysOnTop {
             window.collectionBehavior.insert([.canJoinAllSpaces, .fullScreenAuxiliary])

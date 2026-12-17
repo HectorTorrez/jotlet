@@ -57,17 +57,8 @@ struct NoteCommands: Commands {
             }
             .keyboardShortcut("p", modifiers: [.command, .option])
 
-            if store.workspaces.count > 1 {
-                Menu("Move to Workspace") {
-                    ForEach(
-                        store.workspaces.filter { $0.id != store.selectedWorkspaceID }
-                    ) { workspace in
-                        Button(workspace.name) {
-                            store.moveNote(store.selectedID, to: workspace.id)
-                        }
-                    }
-                }
-            }
+            button(for: .moveToWorkspace)
+                .disabled(handler == nil || store.selectedNote.isEmpty)
 
             Divider()
 

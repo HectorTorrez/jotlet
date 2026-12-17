@@ -312,8 +312,8 @@ final class NotesStore {
     @discardableResult
     func moveNote(_ id: Note.ID, to workspaceID: Workspace.ID) -> Bool {
         guard let source = locate(id),
-              source.workspace != workspaces.firstIndex(where: { $0.id == workspaceID }),
-              let target = workspaces.firstIndex(where: { $0.id == workspaceID }) else {
+              let target = workspaces.firstIndex(where: { $0.id == workspaceID }),
+              source.workspace != target else {
             return false
         }
 
@@ -329,12 +329,40 @@ final class NotesStore {
                 Self.sortedNotes(workspaces[source.workspace].notes)[0].id
         }
 
-        workspaces[target].notes.append(note)
+        if workspaces[target].notes.count == 1, workspaces[target].notes[0].isEmpty {
+            workspaces[target].notes = [note]
+            workspaces[target].selectedNoteID = note.id
+        } else {
+            workspaces[target].notes.append(note)
+        }
+
         if sourceWasActive {
             markOpened(selectedID)
         }
         scheduleSave()
         return true
+    }
+
+    /// Creates a new workspace and moves an existing note into it.
+    @discardableResult
+    func moveNote(_ id: Note.ID, toNewWorkspaceNamed name: String) -> Workspace? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, locate(id) != nil else { return nil }
+
+        let placeholder = Note(createdAt: now())
+        let workspace = Workspace(
+            name: uniqueWorkspaceName(trimmed),
+            notes: [placeholder],
+            selectedNoteID: placeholder.id,
+            createdAt: now()
+        )
+        workspaces.append(workspace)
+
+        guard moveNote(id, to: workspace.id),
+              let updated = workspaces.first(where: { $0.id == workspace.id }) else {
+            return nil
+        }
+        return updated
     }
 
     func selectNextNote() {

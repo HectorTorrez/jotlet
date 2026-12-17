@@ -19,6 +19,14 @@ struct NotesView: View {
     private enum ToastFeedback: Equatable {
         case message(String, icon: String)
         case trashedNote
+        case movedNote(noteID: Note.ID, workspaceID: Workspace.ID, workspaceName: String)
+
+        var isInteractive: Bool {
+            switch self {
+            case .trashedNote, .movedNote: true
+            case .message: false
+            }
+        }
     }
 
     @State private var panel: NotesPanel?
@@ -31,7 +39,8 @@ struct NotesView: View {
     @State private var isFormatBarDismissedForSelection = false
     @State private var titleBarHeight: CGFloat = 40
     @State private var footerHeight: CGFloat = 52
-    @State private var scrollOffset: CGFloat = 0
+    @State private var isScrolled = false
+    @State private var showsScrolledTitle = false
     @State private var cachedWordCount = 0
     @State private var formatController = RichTextController()
     @AppStorage("hasSeenAIReadyHint") private var hasSeenAIReadyHint = false
@@ -111,7 +120,12 @@ struct NotesView: View {
                     store.updateRichText(for: noteID, content: text, richTextData: data)
                 },
                 onEscape: dismissFormatBarIfNeeded,
-                onScrollOffsetChange: { scrollOffset = $0 }
+                onScrollOffsetChange: { offset in
+                    let nextScrolled = offset > 4
+                    if isScrolled != nextScrolled { isScrolled = nextScrolled }
+                    let nextTitle = offset > 28
+                    if showsScrolledTitle != nextTitle { showsScrolledTitle = nextTitle }
+                }
             )
             .overlay(alignment: .topLeading) { placeholder }
             .overlay(alignment: .bottom) { footer }
@@ -120,12 +134,10 @@ struct NotesView: View {
             header
                 .frame(height: titleBarHeight)
                 .overlay(alignment: .bottom) {
-                    if scrollOffset > 4 {
-                        Rectangle()
-                            .fill(Color.primary.opacity(0.08))
-                            .frame(height: 0.5)
-                            .transition(.opacity)
-                    }
+                    Rectangle()
+                        .fill(Color.primary.opacity(isScrolled ? 0.08 : 0))
+                        .frame(height: 0.5)
+                        .animation(reduceMotion ? nil : .snappy(duration: 0.14), value: isScrolled)
                 }
         }
         .ignoresSafeArea()
@@ -142,8 +154,6 @@ struct NotesView: View {
             )
             .ignoresSafeArea()
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: showsControls)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: showsFormatBar)
         .onChange(of: formatController.selectionRevision) {
             isFormatBarDismissedForSelection = false
         }
@@ -175,7 +185,7 @@ struct NotesView: View {
         HStack(spacing: 8) {
             workspaceSwitcher
 
-            if scrollOffset > 28 && !showsControls {
+            if showsScrolledTitle && !showsControls {
                 Text(note.title)
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(.secondary)
@@ -211,9 +221,11 @@ struct NotesView: View {
                 .opacity(showsControls ? 1 : 0)
                 .scaleEffect(showsControls ? 1 : 0.96, anchor: .trailing)
                 .allowsHitTesting(showsControls)
+                .animation(reduceMotion ? nil : .snappy(duration: 0.14), value: showsControls)
         }
         .padding(.leading, Self.trafficLightsWidth)
         .padding(.trailing, 10)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.14), value: showsScrolledTitle)
     }
 
     private var workspaceSwitcher: some View {
@@ -253,6 +265,20 @@ struct NotesView: View {
             WorkspacesPanel(store: store) {
                 panel = nil
             }
+        }
+        .background {
+            Color.clear
+                .popover(isPresented: isPresented(.moveNote), arrowEdge: .bottom) {
+                    let movingNoteID = store.selectedID
+                    MoveToWorkspacePanel(
+                        store: store,
+                        noteID: movingNoteID,
+                        sourceWorkspaceID: store.selectedWorkspaceID
+                    ) { workspace in
+                        panel = nil
+                        confirmMoved(noteID: movingNoteID, to: workspace)
+                    }
+                }
         }
     }
 
@@ -300,10 +326,17 @@ struct NotesView: View {
                     showNotes()
                 }
                 .popover(isPresented: isPresented(.notes), arrowEdge: .bottom) {
-                    NotesBrowser(store: store, listedAt: notesListedAt) { id in
-                        panel = nil
-                        store.select(id)
-                    }
+                    NotesBrowser(
+                        store: store,
+                        listedAt: notesListedAt,
+                        onSelect: { id in
+                            panel = nil
+                            store.select(id)
+                        },
+                        onMove: { noteID, workspace in
+                            confirmMoved(noteID: noteID, to: workspace)
+                        }
+                    )
                 }
 
                 ChromeButton(systemImage: "trash", help: "Trash (⌥⌘T)") {
@@ -402,10 +435,14 @@ struct NotesView: View {
         .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.size.height
         } action: { newHeight in
-            footerHeight = newHeight
+            if abs(footerHeight - newHeight) > 1 {
+                footerHeight = newHeight
+            }
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: showsMeetingBanner)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: toast)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.15), value: showsMeetingBanner)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.14), value: showsFormatBar)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.14), value: showsControls)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.14), value: toast)
     }
 
     private func aiReadyHintPill(provider: AIProviderKind) -> some View {
@@ -472,6 +509,24 @@ struct NotesView: View {
                 .buttonStyle(PointerButtonStyle())
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(accent)
+            case .movedNote(let noteID, let workspaceID, let workspaceName):
+                Image(systemName: "rectangle.portrait.and.arrow.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(accent)
+                Text("Moved to \(workspaceName)")
+                    .lineLimit(1)
+                Text("·")
+                    .foregroundStyle(.tertiary)
+                Button("Open") {
+                    toastTask?.cancel()
+                    toast = nil
+                    store.selectWorkspace(workspaceID)
+                    store.select(noteID)
+                    AccessibilityAnnouncement.post("Opened \(workspaceName)")
+                }
+                .buttonStyle(PointerButtonStyle())
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(accent)
             case nil:
                 Text(wordCountLabel)
                     .contentTransition(.numericText())
@@ -482,7 +537,7 @@ struct NotesView: View {
         .padding(.horizontal, 12)
         .frame(height: 28)
         .glassSurface(in: Capsule())
-        .allowsHitTesting(toast == .trashedNote)
+        .allowsHitTesting(toast?.isInteractive == true)
     }
 
     private var textOptionsButton: some View {
@@ -571,6 +626,8 @@ struct NotesView: View {
         case .duplicateNote:
             store.duplicateSelectedNote()
             showToast(.message(String(localized: "Duplicated"), icon: "doc.on.doc.fill"), announcement: "Note duplicated")
+        case .moveToWorkspace:
+            openPanel(.moveNote, hadOpenPanel: hadOpenPanel)
         case .switchWorkspace:
             openPanel(.workspaces, hadOpenPanel: hadOpenPanel)
         case .browseNotes:
@@ -639,6 +696,14 @@ struct NotesView: View {
 
     private func confirmCopy(_ announcement: String) {
         showToast(.message(String(localized: "Copied"), icon: "checkmark.circle.fill"), announcement: announcement)
+    }
+
+    private func confirmMoved(noteID: Note.ID, to workspace: Workspace) {
+        showToast(
+            .movedNote(noteID: noteID, workspaceID: workspace.id, workspaceName: workspace.name),
+            announcement: "Note moved to \(workspace.name)",
+            duration: 3.5
+        )
     }
 
     private func showToast(

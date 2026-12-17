@@ -61,7 +61,10 @@ final class TintView: NSView {
     }
 
     var opacity: Double = 0 {
-        didSet { needsDisplay = true }
+        didSet {
+            guard abs(opacity - oldValue) > 0.001 else { return }
+            needsDisplay = true
+        }
     }
 
     override var wantsUpdateLayer: Bool { true }
