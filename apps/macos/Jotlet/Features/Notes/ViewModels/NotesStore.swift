@@ -351,6 +351,25 @@ final class NotesStore {
         scheduleSave()
     }
 
+    /// Creates a new note populated with text and optional rich text, and selects it.
+    @discardableResult
+    func createNote(content: String, richTextData: Data?) -> Note.ID {
+        let timestamp = now()
+        let note = Note(
+            content: content,
+            richTextData: richTextData,
+            createdAt: timestamp,
+            modifiedAt: timestamp,
+            lastOpenedAt: timestamp
+        )
+        updateActive { workspace in
+            workspace.notes.append(note)
+            workspace.selectedNoteID = note.id
+        }
+        scheduleSave()
+        return note.id
+    }
+
     func updateSelectedContent(_ content: String, richTextData: Data?) {
         updateRichText(for: selectedID, content: content, richTextData: richTextData)
     }

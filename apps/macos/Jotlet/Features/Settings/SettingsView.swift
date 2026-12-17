@@ -8,6 +8,8 @@ struct SettingsView: View {
                 .tabItem { Label("Appearance", systemImage: "paintpalette") }
             EditorSettingsView()
                 .tabItem { Label("Editor", systemImage: "textformat") }
+            AISettingsView()
+                .tabItem { Label("AI", systemImage: "sparkles") }
             AboutSettingsView()
                 .tabItem { Label("About", systemImage: "info.circle") }
         }

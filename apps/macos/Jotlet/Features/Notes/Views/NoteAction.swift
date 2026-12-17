@@ -2,6 +2,8 @@ import AppKit
 import SwiftUI
 
 enum NoteAction: String, CaseIterable, Identifiable {
+    case aiAssistant
+    case toggleMeeting
     case newNote
     case duplicateNote
     case switchWorkspace
@@ -16,6 +18,8 @@ enum NoteAction: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
+        case .aiAssistant: String(localized: "AI Assistant")
+        case .toggleMeeting: String(localized: "Record / Summarize Meeting")
         case .newNote: String(localized: "New Note")
         case .duplicateNote: String(localized: "Duplicate Note")
         case .switchWorkspace: String(localized: "Workspaces")
@@ -30,6 +34,8 @@ enum NoteAction: String, CaseIterable, Identifiable {
 
     var systemImage: String {
         switch self {
+        case .aiAssistant: "sparkles"
+        case .toggleMeeting: "waveform"
         case .newNote: "square.and.pencil"
         case .duplicateNote: "plus.square.on.square"
         case .switchWorkspace: "square.stack.3d.up.fill"
@@ -44,6 +50,8 @@ enum NoteAction: String, CaseIterable, Identifiable {
 
     var tint: Color {
         switch self {
+        case .aiAssistant: .purple
+        case .toggleMeeting: .red
         case .newNote: .orange
         case .duplicateNote: .blue
         case .switchWorkspace: .purple
@@ -58,6 +66,8 @@ enum NoteAction: String, CaseIterable, Identifiable {
 
     var keyboardShortcut: KeyboardShortcut? {
         switch self {
+        case .aiAssistant: KeyboardShortcut("j")
+        case .toggleMeeting: KeyboardShortcut("r", modifiers: [.command, .shift])
         case .newNote: KeyboardShortcut("n")
         case .duplicateNote: KeyboardShortcut("d", modifiers: [.command, .shift])
         case .switchWorkspace: KeyboardShortcut("o", modifiers: [.command, .shift])
@@ -72,6 +82,8 @@ enum NoteAction: String, CaseIterable, Identifiable {
 
     var shortcutKeys: [String] {
         switch self {
+        case .aiAssistant: ["⌘", "J"]
+        case .toggleMeeting: ["⇧", "⌘", "R"]
         case .newNote: ["⌘", "N"]
         case .duplicateNote: ["⇧", "⌘", "D"]
         case .switchWorkspace: ["⇧", "⌘", "O"]
@@ -86,6 +98,7 @@ enum NoteAction: String, CaseIterable, Identifiable {
 }
 
 enum NotesPanel {
+    case ai
     case actions
     case notes
     case workspaces

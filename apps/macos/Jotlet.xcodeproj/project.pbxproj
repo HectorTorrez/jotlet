@@ -333,7 +333,10 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Jotlet;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSAudioCaptureUsageDescription = "Jotlet captures system audio during meetings to transcribe and summarize them locally.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Hector Torrez. MIT License.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Jotlet uses your microphone during meetings to transcribe your voice locally.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Jotlet uses on-device speech recognition to transcribe meetings locally.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -361,7 +364,10 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Jotlet;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSAudioCaptureUsageDescription = "Jotlet captures system audio during meetings to transcribe and summarize them locally.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Hector Torrez. MIT License.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Jotlet uses your microphone during meetings to transcribe your voice locally.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Jotlet uses on-device speech recognition to transcribe meetings locally.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",

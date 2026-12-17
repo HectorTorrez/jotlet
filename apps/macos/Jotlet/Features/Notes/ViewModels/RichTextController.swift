@@ -845,6 +845,95 @@ final class RichTextController {
         performFind(.showFindPanel)
     }
 
+    // MARK: - AI Content Application
+
+    /// Returns the selected text as GitHub-flavored Markdown, or `nil` if there is no selection.
+    func selectedMarkdown() -> String? {
+        guard let textView, let storage = textView.textStorage else { return nil }
+        let selection = textView.selectedRange()
+        guard selection.length > 0, NSMaxRange(selection) <= storage.length else { return nil }
+        let slice = storage.attributedSubstring(from: selection)
+        let markdown = MarkdownConverter.markdown(from: slice)
+        return markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : markdown
+    }
+
+    func replaceContent(with attributed: NSAttributedString, actionName: String = "AI Edit") {
+        guard let textView, let storage = textView.textStorage else { return }
+        replace(
+            range: NSRange(location: 0, length: storage.length),
+            with: attributed,
+            in: textView,
+            actionName: actionName
+        )
+    }
+
+    func replaceSelection(with attributed: NSAttributedString, actionName: String = "AI Edit") {
+        guard let textView, let storage = textView.textStorage else { return }
+        let selection = textView.selectedRange()
+        let targetRange = selection.length > 0 && NSMaxRange(selection) <= storage.length
+            ? selection
+            : NSRange(location: 0, length: storage.length)
+        replace(range: targetRange, with: attributed, in: textView, actionName: actionName)
+    }
+
+    func insertAtTop(_ attributed: NSAttributedString, actionName: String = "AI Insert") {
+        guard let textView, let storage = textView.textStorage else { return }
+        let payload = NSMutableAttributedString(attributedString: attributed)
+        if storage.length > 0 {
+            let separator = NSAttributedString(
+                string: "\n\n",
+                attributes: baseTypingAttributes()
+            )
+            payload.append(separator)
+        }
+        replace(
+            range: NSRange(location: 0, length: 0),
+            with: payload,
+            in: textView,
+            actionName: actionName
+        )
+    }
+
+    func insertAtBottom(_ attributed: NSAttributedString, actionName: String = "AI Insert") {
+        guard let textView, let storage = textView.textStorage else { return }
+        let payload = NSMutableAttributedString()
+        if storage.length > 0 {
+            let existing = storage.string
+            let separator = existing.hasSuffix("\n\n") ? "" : (existing.hasSuffix("\n") ? "\n" : "\n\n")
+            if !separator.isEmpty {
+                payload.append(NSAttributedString(string: separator, attributes: baseTypingAttributes()))
+            }
+        }
+        payload.append(attributed)
+        replace(
+            range: NSRange(location: storage.length, length: 0),
+            with: payload,
+            in: textView,
+            actionName: actionName
+        )
+    }
+
+    private func replace(
+        range targetRange: NSRange,
+        with replacement: NSAttributedString,
+        in textView: NSTextView,
+        actionName: String
+    ) {
+        guard let storage = textView.textStorage else { return }
+        let snapshot = storage.attributedSubstring(from: targetRange)
+        let undoRange = NSRange(location: targetRange.location, length: replacement.length)
+        registerUndo(restoring: snapshot, in: undoRange, actionName: actionName)
+
+        storage.beginEditing()
+        storage.replaceCharacters(in: targetRange, with: replacement)
+        storage.endEditing()
+
+        let caret = min(targetRange.location + replacement.length, storage.length)
+        textView.setSelectedRange(NSRange(location: caret, length: 0))
+        textView.didChangeText()
+        refresh()
+    }
+
     func findNext() {
         performFind(.next)
     }

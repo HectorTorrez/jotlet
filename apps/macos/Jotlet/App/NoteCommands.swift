@@ -47,6 +47,9 @@ struct NoteCommands: Commands {
                 .keyboardShortcut("k")
                 .disabled(handler == nil)
 
+            button(for: .aiAssistant)
+            button(for: .toggleMeeting)
+
             button(for: .duplicateNote)
                 .disabled(store.selectedNote.isEmpty)
             Button(store.selectedNote.isPinned ? "Unpin Note" : "Pin Note") {

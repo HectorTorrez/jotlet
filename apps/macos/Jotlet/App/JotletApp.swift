@@ -4,6 +4,8 @@ import SwiftUI
 @main
 struct JotletApp: App {
     @State private var store: NotesStore
+    @State private var aiService: AIService
+    @State private var meetingService: MeetingService
     private let hotKey = GlobalHotKey.shared
 
     init() {
@@ -15,7 +17,12 @@ struct JotletApp: App {
             LegacyBlinkMigration.quitRunningLegacyApp()
             LegacyBlinkMigration.migratePreferences()
         }
-        _store = State(initialValue: NotesStore(storage: .default))
+        let store = NotesStore(storage: .default)
+        let aiService = AIService()
+        let meetingService = MeetingService(aiService: aiService)
+        _store = State(initialValue: store)
+        _aiService = State(initialValue: aiService)
+        _meetingService = State(initialValue: meetingService)
 
         guard !isTestHost else { return }
 
@@ -33,11 +40,16 @@ struct JotletApp: App {
 
         hotKey.action = { AppWindow.toggle() }
         hotKey.register()
+        meetingService.startMonitoring()
     }
 
     var body: some Scene {
         Window("Jotlet", id: "main") {
-            NotesView(store: store)
+            NotesView(
+                store: store,
+                aiService: aiService,
+                meetingService: meetingService
+            )
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(WindowSize.restored)
@@ -46,8 +58,11 @@ struct JotletApp: App {
             NoteCommands(store: store)
         }
 
-        MenuBarExtra("Jotlet", systemImage: "note.text") {
-            JotletMenuBarView(store: store)
+        MenuBarExtra(
+            "Jotlet",
+            systemImage: meetingService.isRecording ? "record.circle.fill" : "note.text"
+        ) {
+            JotletMenuBarView(store: store, meetingService: meetingService)
         }
 
         Settings {

@@ -2,6 +2,19 @@ import SwiftUI
 
 struct NotesView: View {
     let store: NotesStore
+    let aiService: AIService
+    let meetingService: MeetingService
+
+    init(
+        store: NotesStore,
+        aiService: AIService? = nil,
+        meetingService: MeetingService? = nil
+    ) {
+        let resolvedAI = aiService ?? AIService()
+        self.store = store
+        self.aiService = resolvedAI
+        self.meetingService = meetingService ?? MeetingService(aiService: resolvedAI)
+    }
 
     @State private var panel: NotesPanel?
     @State private var notesListedAt = Date()
@@ -120,6 +133,9 @@ struct NotesView: View {
         ))
         .focusedSceneValue(\.richTextController, formatController)
         .environment(\.themeAccent, accent)
+        .task {
+            await aiService.detectProviders()
+        }
     }
 
     private var header: some View {
@@ -207,6 +223,34 @@ struct NotesView: View {
     private var actionBar: some View {
         GlassGroup {
             HStack(spacing: 0) {
+                ChromeButton(
+                    systemImage: meetingService.isRecording ? "stop.circle.fill" : "waveform",
+                    help: meetingService.isRecording
+                        ? "Stop & Summarize Meeting (⇧⌘R)"
+                        : "Record & Summarize Meeting (⇧⌘R)"
+                ) {
+                    toggleMeeting()
+                }
+
+                ChromeButton(systemImage: "sparkles", help: "AI Assistant (⌘J)") {
+                    panel = .ai
+                }
+                .popover(isPresented: isPresented(.ai), arrowEdge: .bottom) {
+                    let selectedMarkdown = formatController.selectedMarkdown()
+                    AIPanel(
+                        service: aiService,
+                        noteMarkdown: selectedMarkdown ?? note.markdown,
+                        isSelection: selectedMarkdown != nil,
+                        onApply: applyAIResult,
+                        onCopy: { markdown in
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(markdown, forType: .string)
+                            confirmCopy("AI output copied")
+                        },
+                        onClose: { panel = nil }
+                    )
+                }
+
                 ChromeButton(systemImage: "command", help: "Actions (⌘K)") {
                     panel = .actions
                 }
@@ -256,36 +300,54 @@ struct NotesView: View {
         }
     }
 
-    private var footer: some View {
-        GlassGroup {
-            ZStack {
-                if showsFormatBar {
-                    FormatToolbar(
-                        controller: formatController,
-                        backgroundOpacity: $backgroundOpacity,
-                        fontSize: $fontSize,
-                        onDismiss: dismissFormatBar
-                    )
-                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
-                } else {
-                    if showsControls || showsCopyConfirmation {
-                        wordCount
-                            .transition(.opacity)
-                    }
+    private var showsMeetingBanner: Bool {
+        meetingService.state != .idle || meetingService.detectedMeetingApp != nil
+    }
 
-                    if showsControls {
-                        HStack {
-                            Spacer()
-                            textOptionsButton
+    private var footer: some View {
+        VStack(spacing: 8) {
+            if showsMeetingBanner {
+                MeetingBannerView(
+                    meetingService: meetingService,
+                    onStart: { meetingService.startMeeting() },
+                    onStopAndSummarize: stopAndSummarizeMeeting,
+                    onCancel: { meetingService.cancelMeeting() },
+                    onDismissDetected: { meetingService.dismissDetectedMeeting() }
+                )
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+
+            GlassGroup {
+                ZStack {
+                    if showsFormatBar {
+                        FormatToolbar(
+                            controller: formatController,
+                            backgroundOpacity: $backgroundOpacity,
+                            fontSize: $fontSize,
+                            onDismiss: dismissFormatBar
+                        )
+                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                    } else {
+                        if showsControls || showsCopyConfirmation {
+                            wordCount
+                                .transition(.opacity)
                         }
-                        .transition(.opacity)
+
+                        if showsControls {
+                            HStack {
+                                Spacer()
+                                textOptionsButton
+                            }
+                            .transition(.opacity)
+                        }
                     }
                 }
+                .frame(maxWidth: .infinity, minHeight: 32)
             }
-            .frame(maxWidth: .infinity, minHeight: 32)
         }
         .padding(.horizontal, 12)
         .padding(.bottom, 12)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: showsMeetingBanner)
     }
 
     private var wordCount: some View {
@@ -365,6 +427,13 @@ struct NotesView: View {
     private func perform(_ action: NoteAction) {
         panel = nil
         switch action {
+        case .aiAssistant:
+            Task {
+                try? await Task.sleep(for: .milliseconds(150))
+                panel = .ai
+            }
+        case .toggleMeeting:
+            toggleMeeting()
         case .newNote:
             store.createNote()
         case .duplicateNote:
@@ -397,6 +466,51 @@ struct NotesView: View {
                 try? await Task.sleep(for: .milliseconds(150))
                 panel = .trash
             }
+        }
+    }
+
+    private func toggleMeeting() {
+        if meetingService.isRecording {
+            stopAndSummarizeMeeting()
+        } else if !meetingService.isSummarizing {
+            meetingService.startMeeting()
+        }
+    }
+
+    private func stopAndSummarizeMeeting() {
+        meetingService.stopAndSummarize(
+            userNotes: note.markdown,
+            store: store,
+            fontSize: fontSize,
+            fontFamily: fontFamily
+        )
+    }
+
+    private func applyAIResult(_ result: AIResult, mode: AIApplyMode) {
+        let attributed = MarkdownImporter.attributedString(
+            from: result.markdown,
+            fontSize: fontSize,
+            family: fontFamily
+        )
+
+        switch mode {
+        case .newNote:
+            let richTextData = RichTextCoding.data(from: attributed)
+            store.createNote(content: attributed.string, richTextData: richTextData)
+            AccessibilityAnnouncement.post("Created note from AI result")
+        case .replace:
+            if result.isSelection {
+                formatController.replaceSelection(with: attributed, actionName: result.label)
+            } else {
+                formatController.replaceContent(with: attributed, actionName: result.label)
+            }
+            AccessibilityAnnouncement.post("Note updated with AI result")
+        case .insertTop:
+            formatController.insertAtTop(attributed, actionName: result.label)
+            AccessibilityAnnouncement.post("Inserted AI result at top")
+        case .insertBottom:
+            formatController.insertAtBottom(attributed, actionName: result.label)
+            AccessibilityAnnouncement.post("Inserted AI result at bottom")
         }
     }
 

@@ -41,7 +41,7 @@ struct ActionPanel: View {
         switch action {
         case .restoreLastDeleted: store.lastDeleted != nil
         case .copyNote, .copyAsMarkdown, .duplicateNote: !store.selectedNote.isEmpty
-        case .newNote, .switchWorkspace, .browseNotes, .deleteNote, .trash: true
+        case .aiAssistant, .toggleMeeting, .newNote, .switchWorkspace, .browseNotes, .deleteNote, .trash: true
         }
     }
 
