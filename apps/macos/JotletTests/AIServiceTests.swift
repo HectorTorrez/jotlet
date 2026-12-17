@@ -107,6 +107,25 @@ struct CLIProviderTests {
         )
         #expect(!codexLoggedOut.signedIn)
     }
+
+    @Test
+    func validatesModelAndExecutablePathsAgainstInjection() {
+        #expect(CLIProvider.sanitizedModel("claude-sonnet-4-5") == "claude-sonnet-4-5")
+        #expect(CLIProvider.sanitizedModel("--malicious-flag") == "")
+        #expect(CLIProvider.sanitizedModel("model\n--evil") == "")
+
+        #expect(CLIProvider.isSafeExecutablePath("/usr/local/bin/claude"))
+        #expect(!CLIProvider.isSafeExecutablePath("relative/path"))
+        #expect(!CLIProvider.isSafeExecutablePath("/tmp/bad\npath"))
+
+        let geminiInvocation = CLIProvider.buildInvocation(
+            provider: .gemini,
+            executablePath: "/opt/homebrew/bin/gemini",
+            instruction: "Summarize",
+            noteMarkdown: "Hello"
+        )
+        #expect(geminiInvocation.arguments.contains("--sandbox"))
+    }
 }
 
 struct CLIProcessRunnerTests {

@@ -17,7 +17,7 @@ struct JotletApp: App {
             LegacyBlinkMigration.quitRunningLegacyApp()
             LegacyBlinkMigration.migratePreferences()
         }
-        let store = NotesStore(storage: .default)
+        let store = NotesStore(storage: .default, seedWelcomeNote: !isTestHost)
         let aiService = AIService()
         let meetingService = MeetingService(aiService: aiService)
         _store = State(initialValue: store)

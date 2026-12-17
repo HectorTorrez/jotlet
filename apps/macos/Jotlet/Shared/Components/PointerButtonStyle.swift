@@ -1,68 +1,22 @@
 import AppKit
 import SwiftUI
 
-/// A borderless button that shows the pointing-hand cursor while hovering, so
-/// every enabled control in Jotlet reads as clickable — including inside popovers.
+/// A borderless macOS-native button style with crisp tactile pressed feedback.
+/// Follows macOS HIG by keeping the standard arrow cursor on native controls.
 struct PointerButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .pointerCursor(isEnabled)
+            .opacity(configuration.isPressed ? 0.72 : 1.0)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: configuration.isPressed)
     }
 }
 
 extension View {
-    /// Shows the pointing-hand cursor while hovering over this view when `enabled` is `true`.
+    /// Kept for source compatibility; native macOS controls use the standard arrow cursor.
     func pointerCursor(_ enabled: Bool = true) -> some View {
         self
-            .pointerStyle(enabled ? .link : .default)
-            .overlay {
-                if enabled {
-                    PointerCursorOverlay()
-                        .allowsHitTesting(false)
-                }
-            }
-    }
-}
-
-/// AppKit-backed cursor rect and tracking area so the pointing-hand cursor works
-/// reliably inside NSPopover panels, scroll views, and floating windows.
-private struct PointerCursorOverlay: NSViewRepresentable {
-    func makeNSView(context: Context) -> PointerCursorView {
-        PointerCursorView()
-    }
-
-    func updateNSView(_ nsView: PointerCursorView, context: Context) {
-        nsView.window?.invalidateCursorRects(for: nsView)
-    }
-}
-
-private final class PointerCursorView: NSView {
-    private var trackingArea: NSTrackingArea?
-
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-    override func resetCursorRects() {
-        super.resetCursorRects()
-        addCursorRect(bounds, cursor: .pointingHand)
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let trackingArea {
-            removeTrackingArea(trackingArea)
-        }
-        let area = NSTrackingArea(
-            rect: .zero,
-            options: [.cursorUpdate, .activeAlways, .inVisibleRect],
-            owner: self
-        )
-        addTrackingArea(area)
-        trackingArea = area
-    }
-
-    override func cursorUpdate(with event: NSEvent) {
-        NSCursor.pointingHand.set()
     }
 }

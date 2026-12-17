@@ -4,7 +4,7 @@
 
 <h1 align="center">Jotlet</h1>
 
-<p align="center">A tiny, glassy, floating notes window for macOS. Open it, jot it down, get back to work.</p>
+<p align="center">A tiny, glassy floating notes window &amp; bot-free meeting companion for macOS — powered by your own Claude Code, Codex, or Gemini CLI subscription. Zero API keys, zero telemetry.</p>
 
 <p align="center">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-yellow.svg"></a>
@@ -14,35 +14,44 @@
 
 ## Features
 
+**Local AI Assistant (`⌘J`) — Zero API Keys**
+- Automatically detects **Claude Code**, **Codex**, and **Gemini CLI** installed on your Mac and uses the subscription you already pay for.
+- Run built-in actions (Summarize, Organize Meeting, Action Items, Fix Writing, Make Concise) or any custom prompt on the whole note or the current selection.
+- Live streaming preview, formatted Markdown preview, and one-keystroke apply (`↵`).
+
+**Bot-Free Meeting Companion (`⇧⌘R`)**
+- Automatically detects active calls (Zoom, Google Meet, Microsoft Teams, Slack, Discord, FaceTime, Webex) while ignoring dictation apps.
+- Captures microphone + system audio via macOS Core Audio Process Taps (no virtual audio drivers, no bots joining your call).
+- Transcribes **100% on-device** using Apple Speech (strictly offline — never silently falls back to cloud speech servers), then combines your manual notes + transcript into a structured summary (or saves the raw local transcript if auto-summarize is disabled).
+
 **Writing**
-- Rich text with headings, bold, italic, underline, strikethrough, inline code, block quotes, links, and three list styles (bullet, numbered, checklist).
-- Markdown input shortcuts: type `# `, `- `, `1. `, or `[] ` at the start of a line.
+- Rich text with headings, bold, italic, underline, strikethrough, inline code, block quotes, links (`⌘+click` to open, plain click to edit), and three list styles (bullet, numbered, interactive checklists with strikethrough & haptic feedback).
+- Markdown input shortcuts: type `# `, `- `, `1. `, `[] `, or `> ` at the start of a line.
 - Click a checklist marker to check or uncheck it.
 - Find in the current note (`⌘F`), continuous spell checking, smart punctuation, and autocorrect — all configurable.
-- Undo/redo for typing **and formatting**, plus Clear Formatting.
-- Text size 12–28 pt, font family (System, Serif, Rounded, Monospaced), accent colors, and adjustable glass opacity.
+- Per-note undo/redo history preserved across note switches, plus Clear Formatting.
+- Text size 12–28 pt, font family (System, Serif, Rounded, Monospaced), warm Amber default accent (plus 9 palettes), and adjustable glass opacity.
 
 **Organizing**
-- Workspaces keep separate sets of notes; existing notes start in **Personal**.
+- Workspaces keep separate sets of notes; first launch includes an interactive welcome note.
 - Pin notes, duplicate them, move them between workspaces, and cycle with `⌥⌘↑` / `⌥⌘↓`.
-- Search the current workspace or every workspace from the notes browser.
-- Deleted notes go to a persistent Trash. Restore them, delete permanently, or empty the trash.
+- Search the current workspace or every workspace from the notes browser (`⌘P`) with highlighted match snippets.
+- Deleted notes go to a persistent Trash with instant in-app Undo toast. Restore them, delete permanently, or empty the trash.
 - Notes sort pinned-first, then by most recently edited.
 
 **macOS integration**
-- Floating window with an optional always-on-top toggle.
+- Floating window that follows you across Spaces and over full-screen apps (`.canJoinAllSpaces`, `.fullScreenAuxiliary`), with an optional always-on-top toggle.
 - Global `⌃⌥B` shortcut to show/hide Jotlet from anywhere.
-- Menu bar extra for Show Jotlet, New Note, Settings, and Quit.
-- Launch at login.
-- Window position and size persist across launches.
+- Menu bar extra for Show/Hide Jotlet, New Note, Meeting Recording, Settings, and Quit.
+- Launch at login and persistent window position/size.
 
-**Your data**
-- Notes autosave to a single local JSON file.
-- Daily backups (14 days) before overwriting.
-- Corrupt files are moved aside, never overwritten; storage errors are visible in the app.
-- Export a note or all notes as Markdown, RTF, or HTML; import Markdown, text, RTF, and HTML.
-- Copy Note preserves rich formatting; Copy as Markdown (⇧⌘M) produces GitHub-flavored Markdown.
-- No accounts, no telemetry, no network calls.
+**Your data & privacy**
+- Zero telemetry, zero accounts, zero third-party Swift dependencies.
+- Notes autosave atomically to a single local JSON file with owner-only (`0600` / `0700`) POSIX permissions.
+- Daily backups (14 days) before overwriting; corrupt files are moved aside, never overwritten.
+- Export a note or all notes as Markdown, RTF, or HTML; import Markdown, text, RTF, and HTML (with DOM-level HTML resource stripping).
+- Copy Note preserves rich formatting; Copy as Markdown (`⇧⌘M`) produces GitHub-flavored Markdown.
+- Core notes and speech transcription are 100% offline; cloud AI calls happen only when you explicitly invoke your own local CLI tool.
 
 ## Install
 
@@ -98,12 +107,15 @@ also removes the old `Blink.app`.
 
 | Action | Shortcut |
 | --- | --- |
+| AI Assistant | `⌘J` |
+| Record / Stop & Summarize Meeting | `⇧⌘R` |
 | Actions panel | `⌘K` |
 | New note | `⌘N` |
 | Browse notes | `⌘P` |
 | Duplicate note | `⇧⌘D` |
 | Copy note (rich + plain) | `⇧⌘C` |
 | Copy as Markdown | `⇧⌘M` |
+| Export / Import notes | `⇧⌘E` / `⇧⌘I` |
 | Delete note → Trash | `⇧⌘⌫` |
 | Trash panel | `⌥⌘T` |
 | Pin/unpin note | `⌥⌘P` |
@@ -111,6 +123,7 @@ also removes the old `Blink.app`.
 | Workspaces | `⇧⌘O` |
 | Show/hide Jotlet globally | `⌃⌥B` |
 | Bold / italic / underline | `⌘B` / `⌘I` / `⌘U` |
+| Inline code / block quote | `⌘E` / `⌘'` |
 | Strikethrough | `⇧⌘S` |
 | Heading 1/2/3 | `⌥⌘1` / `⌥⌘2` / `⌥⌘3` |
 | Bullet / numbered / task list | `⇧⌘8` / `⇧⌘7` / `⇧⌘9` |

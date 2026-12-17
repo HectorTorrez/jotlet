@@ -2,6 +2,7 @@ import SwiftUI
 
 /// The colors Jotlet can paint its active and selected states with.
 enum AccentPalette: String, CaseIterable, Identifiable {
+    case amber
     case graphite
     case blue
     case indigo
@@ -16,6 +17,7 @@ enum AccentPalette: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
+        case .amber: String(localized: "Amber")
         case .graphite: String(localized: "Graphite")
         case .blue: String(localized: "Blue")
         case .indigo: String(localized: "Indigo")
@@ -30,6 +32,7 @@ enum AccentPalette: String, CaseIterable, Identifiable {
 
     var color: Color {
         switch self {
+        case .amber: Color(red: 0.96, green: 0.62, blue: 0.04)
         case .graphite: .gray
         case .blue: .blue
         case .indigo: .indigo
@@ -45,6 +48,7 @@ enum AccentPalette: String, CaseIterable, Identifiable {
     /// Higher-contrast tint for `.borderedProminent` buttons where `.gray` looks washed out.
     var prominentTint: Color {
         switch self {
+        case .amber: Color(red: 0.85, green: 0.50, blue: 0.02)
         case .graphite: Color(red: 0.34, green: 0.36, blue: 0.42)
         default: color
         }
@@ -55,7 +59,7 @@ enum AccentPalette: String, CaseIterable, Identifiable {
 enum Theme {
     /// UserDefaults key and default for the selectable accent palette.
     static let accentPaletteKey = "accentPalette"
-    static let defaultAccentPalette: AccentPalette = .graphite
+    static let defaultAccentPalette: AccentPalette = .amber
 
     static let rowCornerRadius: CGFloat = 8
     static let fieldCornerRadius: CGFloat = 9
@@ -71,7 +75,7 @@ struct SectionCaption: View {
         Text(text.uppercased())
             .font(.system(size: 10, weight: .semibold))
             .tracking(0.7)
-            .foregroundStyle(.tertiary)
+            .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 14)
             .padding(.top, 9)

@@ -13,6 +13,7 @@ final class SystemAudioTap: @unchecked Sendable {
         case startDeviceFailed(OSStatus)
     }
 
+    private let lock = NSLock()
     private var tapID: AudioObjectID = kAudioObjectUnknown
     private var aggregateDeviceID: AudioObjectID = kAudioObjectUnknown
     private var ioProcID: AudioDeviceIOProcID?
@@ -31,7 +32,7 @@ final class SystemAudioTap: @unchecked Sendable {
         guard tapStatus == noErr, createdTapID != kAudioObjectUnknown else {
             throw TapError.createTapFailed(tapStatus)
         }
-        tapID = createdTapID
+        lock.withLock { tapID = createdTapID }
 
         let tapUID = tapDescription.uuid.uuidString
         let aggregateDescription: [String: Any] = [
@@ -57,7 +58,7 @@ final class SystemAudioTap: @unchecked Sendable {
             stop()
             throw TapError.createAggregateDeviceFailed(aggregateStatus)
         }
-        aggregateDeviceID = createdAggregateID
+        lock.withLock { aggregateDeviceID = createdAggregateID }
 
         var streamFormat = AudioStreamBasicDescription()
         var formatSize = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
@@ -93,8 +94,17 @@ final class SystemAudioTap: @unchecked Sendable {
                 return
             }
             copy.frameLength = buffer.frameLength
-            let channelCount = Int(pcmFormat.channelCount)
-            if let src = buffer.floatChannelData, let dst = copy.floatChannelData {
+            if pcmFormat.isInterleaved {
+                let srcList = UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList)
+                let dstList = UnsafeMutableAudioBufferListPointer(copy.mutableAudioBufferList)
+                for index in 0..<min(srcList.count, dstList.count) {
+                    if let srcData = srcList[index].mData, let dstData = dstList[index].mData {
+                        let byteCount = min(Int(srcList[index].mDataByteSize), Int(dstList[index].mDataByteSize))
+                        memcpy(dstData, srcData, byteCount)
+                    }
+                }
+            } else if let src = buffer.floatChannelData, let dst = copy.floatChannelData {
+                let channelCount = Int(pcmFormat.channelCount)
                 let byteCount = Int(buffer.frameLength) * MemoryLayout<Float>.size
                 for channel in 0..<channelCount {
                     memcpy(dst[channel], src[channel], byteCount)
@@ -107,7 +117,7 @@ final class SystemAudioTap: @unchecked Sendable {
             stop()
             throw TapError.createIOProcFailed(ioStatus)
         }
-        ioProcID = procID
+        lock.withLock { ioProcID = procID }
 
         let startStatus = AudioDeviceStart(createdAggregateID, procID)
         guard startStatus == noErr else {
@@ -117,18 +127,22 @@ final class SystemAudioTap: @unchecked Sendable {
     }
 
     func stop() {
-        if aggregateDeviceID != kAudioObjectUnknown {
-            if let ioProcID {
-                AudioDeviceStop(aggregateDeviceID, ioProcID)
-                AudioDeviceDestroyIOProcID(aggregateDeviceID, ioProcID)
-                self.ioProcID = nil
-            }
-            AudioHardwareDestroyAggregateDevice(aggregateDeviceID)
+        let (aggID, proc, tap): (AudioObjectID, AudioDeviceIOProcID?, AudioObjectID) = lock.withLock {
+            let state = (aggregateDeviceID, ioProcID, tapID)
+            ioProcID = nil
             aggregateDeviceID = kAudioObjectUnknown
-        }
-        if tapID != kAudioObjectUnknown {
-            AudioHardwareDestroyProcessTap(tapID)
             tapID = kAudioObjectUnknown
+            return state
+        }
+        if aggID != kAudioObjectUnknown {
+            if let proc {
+                AudioDeviceStop(aggID, proc)
+                AudioDeviceDestroyIOProcID(aggID, proc)
+            }
+            AudioHardwareDestroyAggregateDevice(aggID)
+        }
+        if tap != kAudioObjectUnknown {
+            AudioHardwareDestroyProcessTap(tap)
         }
     }
 

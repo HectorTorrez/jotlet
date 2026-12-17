@@ -14,7 +14,16 @@ final class MeetingService {
         case error(String)
     }
 
+    enum ErrorKind: Equatable, Sendable {
+        case microphonePermission
+        case speechPermission
+        case onDeviceModelMissing
+        case aiUnavailable
+        case generic
+    }
+
     private(set) var state: State = .idle
+    private(set) var lastErrorKind: ErrorKind? = nil
     private(set) var elapsedSeconds: TimeInterval = 0
     private(set) var transcript = MeetingTranscript()
     private(set) var liveCaption = ""
@@ -104,9 +113,23 @@ final class MeetingService {
                     self?.liveCaption = caption
                 }
                 let start = Date()
+                self.lastErrorKind = nil
                 self.state = .recording(startedAt: start, systemAudioActive: systemActive)
                 self.startTimer(from: start)
+            } catch let transcriberError as MeetingTranscriberError {
+                switch transcriberError {
+                case .microphonePermissionDenied:
+                    self.lastErrorKind = .microphonePermission
+                case .speechPermissionDenied:
+                    self.lastErrorKind = .speechPermission
+                case .onDeviceRecognitionUnavailable, .recognizerUnavailable:
+                    self.lastErrorKind = .onDeviceModelMissing
+                case .audioEngineFailed:
+                    self.lastErrorKind = .generic
+                }
+                self.state = .error(transcriberError.localizedDescription)
             } catch {
+                self.lastErrorKind = .generic
                 self.state = .error(error.localizedDescription)
             }
         }
@@ -139,6 +162,23 @@ final class MeetingService {
                 return
             }
 
+            if !MeetingSettings.autoSummarize(defaults: defaults) {
+                let rawMarkdown = Self.fallbackNoteMarkdown(
+                    userNotes: trimmedNotes,
+                    transcript: formattedTranscript
+                )
+                self.saveResultNote(
+                    markdown: rawMarkdown,
+                    store: store,
+                    fontSize: fontSize,
+                    fontFamily: fontFamily
+                )
+                self.lastErrorKind = nil
+                self.state = .idle
+                AccessibilityAnnouncement.post("Meeting transcript saved")
+                return
+            }
+
             if aiService.availableProviders.isEmpty {
                 await aiService.detectProviders()
             }
@@ -156,6 +196,7 @@ final class MeetingService {
                     fontSize: fontSize,
                     fontFamily: fontFamily
                 )
+                self.lastErrorKind = .aiUnavailable
                 self.state = .error(
                     String(localized: "Saved the raw transcript, but no local AI CLI was found to summarize it. Configure one in Settings → AI.")
                 )
@@ -221,6 +262,7 @@ final class MeetingService {
                         fontFamily: fontFamily
                     )
                 }
+                self.lastErrorKind = .aiUnavailable
                 self.state = .error(CLIProvider.friendlyErrorMessage(for: error, provider: provider))
             }
         }
@@ -238,6 +280,7 @@ final class MeetingService {
 
     func clearError() {
         if case .error = state {
+            lastErrorKind = nil
             state = .idle
         }
     }

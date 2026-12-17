@@ -241,21 +241,37 @@ struct MeetingBannerView: View {
 
             Spacer(minLength: 4)
 
-            if message.localizedCaseInsensitiveContains("permission") {
-                Button("Privacy…") {
+            switch meetingService.lastErrorKind {
+            case .microphonePermission:
+                Button("Microphone…") {
                     if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") {
                         NSWorkspace.shared.open(url)
                     }
                 }
                 .controlSize(.small)
-            } else if message.localizedCaseInsensitiveContains("CLI")
-                        || message.localizedCaseInsensitiveContains("signed in") {
+            case .speechPermission:
+                Button("Speech…") {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_SpeechRecognition") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+                .controlSize(.small)
+            case .onDeviceModelMissing:
+                Button("Dictation…") {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+                .controlSize(.small)
+            case .aiUnavailable:
                 Button("AI Settings…") {
                     SettingsNavigation.shared.selectedTab = .ai
                     meetingService.clearError()
                     openSettings()
                 }
                 .controlSize(.small)
+            case .generic, nil:
+                EmptyView()
             }
 
             Button("Dismiss") {

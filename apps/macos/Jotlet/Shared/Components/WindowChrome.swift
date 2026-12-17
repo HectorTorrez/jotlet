@@ -63,7 +63,13 @@ final class WindowChromeView: NSView {
     }
 
     func applyLevel() {
-        window?.level = alwaysOnTop ? .floating : .normal
+        guard let window else { return }
+        window.level = alwaysOnTop ? .floating : .normal
+        if alwaysOnTop {
+            window.collectionBehavior.insert([.canJoinAllSpaces, .fullScreenAuxiliary])
+        } else {
+            window.collectionBehavior.remove([.canJoinAllSpaces, .fullScreenAuxiliary])
+        }
     }
 
     private func clampToVisibleScreen(_ window: NSWindow) {

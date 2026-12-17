@@ -200,4 +200,18 @@ struct RichTextSanitizerTests {
         let sanitized = RichTextSanitizer.sanitize(parsed, fontSize: 16, family: .system)
         #expect(sanitized.string.contains("Hello world"))
     }
+
+    @Test
+    func htmlStrippingBlocksUnclosedStyleAndBackgroundAttributes() {
+        let sneaky = """
+        <body background="https://tracker.example/bg.png">
+          <p style="background:&#117;rl(https://tracker.example/css.png)">Safe text</p>
+          <a href="javascript:alert(1)">Link</a>
+          <style>@import url("https://tracker.example/unclosed.css");
+        """
+        let cleaned = RichTextSanitizer.stripExternalResources(fromHTML: sneaky)
+        #expect(!cleaned.contains("tracker.example"))
+        #expect(!cleaned.contains("javascript:"))
+        #expect(cleaned.contains("Safe text"))
+    }
 }

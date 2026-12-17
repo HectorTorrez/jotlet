@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds, signs, notarizes, and staples a distributable Jotlet.zip.
+# Builds, signs, notarizes, staples, and checksums a distributable Jotlet.zip.
 #
 # Required:
 #   DEVELOPER_ID_APPLICATION  e.g. "Developer ID Application: Name (TEAMID)"
@@ -7,8 +7,6 @@
 #     xcrun notarytool store-credentials "jotlet-notary" \
 #       --apple-id "you@example.com" --team-id "TEAMID" \
 #       --password "app-specific-password"
-#
-# Or set APPLE_ID, TEAM_ID, and APP_SPECIFIC_PASSWORD instead of NOTARY_PROFILE.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -16,8 +14,10 @@ cd "$(dirname "$0")/.."
 APP_NAME="Jotlet"
 BUILD_DIR="build"
 APP="$BUILD_DIR/Build/Products/Release/$APP_NAME.app"
+ENTITLEMENTS="Jotlet/Jotlet.entitlements"
 DIST="dist"
 ZIP="$DIST/$APP_NAME.zip"
+CHECKSUMS="$DIST/SHA256SUMS.txt"
 
 if [[ -z "${DEVELOPER_ID_APPLICATION:-}" ]]; then
   echo "Set DEVELOPER_ID_APPLICATION to your Developer ID Application certificate." >&2
@@ -25,10 +25,17 @@ if [[ -z "${DEVELOPER_ID_APPLICATION:-}" ]]; then
 fi
 
 if [[ -z "${NOTARY_PROFILE:-}" ]]; then
-  : "${APPLE_ID:?Set NOTARY_PROFILE or APPLE_ID}"
-  : "${TEAM_ID:?Set TEAM_ID or NOTARY_PROFILE}"
-  : "${APP_SPECIFIC_PASSWORD:?Set APP_SPECIFIC_PASSWORD or NOTARY_PROFILE}"
+  echo "Set NOTARY_PROFILE to a keychain profile created with 'xcrun notarytool store-credentials'." >&2
+  exit 1
 fi
+
+if [[ ! -f "$ENTITLEMENTS" ]]; then
+  echo "Missing entitlements file at $ENTITLEMENTS." >&2
+  exit 1
+fi
+
+echo "Cleaning previous build..."
+rm -rf "$BUILD_DIR"
 
 echo "Building Release..."
 xcodebuild \
@@ -43,36 +50,37 @@ xcodebuild \
   -quiet \
   build
 
-echo "Signing..."
+echo "Signing with entitlements..."
 codesign \
   --force \
-  --deep \
   --options runtime \
   --timestamp \
+  --entitlements "$ENTITLEMENTS" \
   --sign "$DEVELOPER_ID_APPLICATION" \
   "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"
 
 mkdir -p "$DIST"
 echo "Creating $ZIP..."
+rm -f "$ZIP" "$CHECKSUMS"
 ditto -c -k --keepParent "$APP" "$ZIP"
 
 echo "Submitting for notarization (this can take a few minutes)..."
-if [[ -n "${NOTARY_PROFILE:-}" ]]; then
-  xcrun notarytool submit "$ZIP" --keychain-profile "$NOTARY_PROFILE" --wait
-else
-  xcrun notarytool submit "$ZIP" \
-    --apple-id "$APPLE_ID" \
-    --team-id "$TEAM_ID" \
-    --password "$APP_SPECIFIC_PASSWORD" \
-    --wait
-fi
+xcrun notarytool submit "$ZIP" --keychain-profile "$NOTARY_PROFILE" --wait
 
 echo "Stapling the notarization ticket..."
 xcrun stapler staple "$APP"
 xcrun stapler validate "$APP"
 
+echo "Verifying Gatekeeper assessment..."
+spctl --assess --type execute --verbose=4 "$APP"
+
 # Recreate the zip after stapling so the downloaded app needs no ticket lookup.
+rm -f "$ZIP"
 ditto -c -k --keepParent "$APP" "$ZIP"
 
-echo "Done: $ZIP is signed, notarized, and stapled."
+echo "Generating SHA-256 checksum..."
+(cd "$DIST" && shasum -a 256 "$(basename "$ZIP")") > "$CHECKSUMS"
+cat "$CHECKSUMS"
+
+echo "Done: $ZIP is signed, notarized, stapled, and verified."

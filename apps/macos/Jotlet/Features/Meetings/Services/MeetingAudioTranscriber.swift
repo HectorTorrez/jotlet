@@ -38,6 +38,9 @@ final class MeetingAudioTranscriber: MeetingTranscribing {
         guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.isAvailable else {
             throw MeetingTranscriberError.recognizerUnavailable(locale.identifier)
         }
+        guard recognizer.supportsOnDeviceRecognition else {
+            throw MeetingTranscriberError.onDeviceRecognitionUnavailable(locale.identifier)
+        }
 
         self.startDate = Date()
         self.transcript = MeetingTranscript()
@@ -295,13 +298,11 @@ private final class SpeechChannel: @unchecked Sendable {
     }
 
     private func beginSession() {
-        guard let recognizer, recognizer.isAvailable else { return }
+        guard let recognizer, recognizer.isAvailable, recognizer.supportsOnDeviceRecognition else { return }
 
         let newRequest = SFSpeechAudioBufferRecognitionRequest()
         newRequest.shouldReportPartialResults = true
-        if recognizer.supportsOnDeviceRecognition {
-            newRequest.requiresOnDeviceRecognition = true
-        }
+        newRequest.requiresOnDeviceRecognition = true
         newRequest.addsPunctuation = true
 
         lock.withLock {

@@ -31,6 +31,7 @@ enum ShellPathResolver {
             guard let pathString else { return }
             for entry in pathString.split(separator: ":").map(String.init) where !entry.isEmpty {
                 let expanded = (entry as NSString).expandingTildeInPath
+                guard expanded.hasPrefix("/") else { continue }
                 if seen.insert(expanded).inserted {
                     directories.append(expanded)
                 }
@@ -54,6 +55,7 @@ enum ShellPathResolver {
         let trimmedCustom = customPath.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmedCustom.isEmpty {
             let expanded = (trimmedCustom as NSString).expandingTildeInPath
+            guard CLIProvider.isSafeExecutablePath(expanded) else { return nil }
             if fileManager.isExecutableFile(atPath: expanded) {
                 return expanded
             }
@@ -82,9 +84,11 @@ enum ShellPathResolver {
         let shell = environment["SHELL"] ?? "/bin/zsh"
         guard FileManager.default.isExecutableFile(atPath: shell) else { return nil }
 
+        let startMarker = "__JOTLET_PATH_START__"
+        let endMarker = "__JOTLET_PATH_END__"
         let process = Process()
         process.executableURL = URL(fileURLWithPath: shell)
-        process.arguments = ["-lc", "printf '%s' \"$PATH\""]
+        process.arguments = ["-lc", "printf '%s%s%s' '\(startMarker)' \"$PATH\" '\(endMarker)'"]
 
         let stdout = Pipe()
         process.standardOutput = stdout
@@ -107,11 +111,13 @@ enum ShellPathResolver {
         }
 
         let data = stdout.fileHandleForReading.readDataToEndOfFile()
-        guard let output = String(data: data, encoding: .utf8)?
-            .trimmingCharacters(in: .whitespacesAndNewlines),
-              !output.isEmpty else {
+        guard let output = String(data: data, encoding: .utf8),
+              let startRange = output.range(of: startMarker),
+              let endRange = output.range(of: endMarker, range: startRange.upperBound..<output.endIndex) else {
             return nil
         }
-        return output
+        let extracted = String(output[startRange.upperBound..<endRange.lowerBound])
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return extracted.isEmpty ? nil : extracted
     }
 }

@@ -14,12 +14,14 @@ struct SearchPanel<Item: Identifiable, Row: View, Trailing: View>: View {
     let matches: (Item, String) -> Bool
     var isEnabled: (Item) -> Bool = { _ in true }
     var showsTrailing: (Item) -> Bool = { _ in false }
+    var onQueryChange: ((String) -> Void)? = nil
     let onSelect: (Item) -> Void
     @ViewBuilder let row: (Item) -> Row
     @ViewBuilder let trailing: (Item) -> Trailing
 
     @State private var query = ""
     @State private var highlightedID: Item.ID?
+    @State private var keyboardScrollID: Item.ID?
     @State private var hoveredID: Item.ID?
     @FocusState private var isSearchFocused: Bool
     @Environment(\.themeAccent) private var accent
@@ -70,8 +72,10 @@ struct SearchPanel<Item: Identifiable, Row: View, Trailing: View>: View {
             isSearchFocused = true
             highlightedID = selectable.first?.id
         }
-        .onChange(of: query) {
+        .onChange(of: query) { _, newValue in
             highlightedID = selectable.first?.id
+            keyboardScrollID = highlightedID
+            onQueryChange?(newValue)
         }
     }
 
@@ -118,7 +122,7 @@ struct SearchPanel<Item: Identifiable, Row: View, Trailing: View>: View {
     private var list: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(spacing: Theme.rowSpacing) {
+                LazyVStack(spacing: Theme.rowSpacing) {
                     ForEach(filtered) { item in
                         let enabled = isEnabled(item)
                         Button {
@@ -134,7 +138,7 @@ struct SearchPanel<Item: Identifiable, Row: View, Trailing: View>: View {
                         .buttonStyle(PointerButtonStyle())
                         .disabled(!enabled)
                         .overlay(alignment: .trailing) {
-                            let trailingVisible = hoveredID == item.id || showsTrailing(item)
+                            let trailingVisible = hoveredID == item.id || highlightedID == item.id || showsTrailing(item)
                             trailing(item)
                                 .padding(.trailing, 6)
                                 .opacity(trailingVisible ? 1 : 0)
@@ -161,7 +165,7 @@ struct SearchPanel<Item: Identifiable, Row: View, Trailing: View>: View {
             }
             .scrollIndicators(.automatic)
             .frame(height: listHeight)
-            .onChange(of: highlightedID) { _, id in
+            .onChange(of: keyboardScrollID) { _, id in
                 if let id { proxy.scrollTo(id) }
             }
         }
@@ -178,9 +182,11 @@ struct SearchPanel<Item: Identifiable, Row: View, Trailing: View>: View {
         guard !ids.isEmpty else { return }
         guard let current = highlightedID, let index = ids.firstIndex(of: current) else {
             highlightedID = ids.first
+            keyboardScrollID = highlightedID
             return
         }
         highlightedID = ids[(index + offset + ids.count) % ids.count]
+        keyboardScrollID = highlightedID
     }
 
     private func selectHighlighted() {

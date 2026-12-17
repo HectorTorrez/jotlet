@@ -5,10 +5,12 @@ enum MeetingSettings {
     static let localeIdentifierKey = "meetings.localeIdentifier"
     static let includeTranscriptKey = "meetings.includeTranscript"
     static let captureSystemAudioKey = "meetings.captureSystemAudio"
+    static let autoSummarizeKey = "meetings.autoSummarizeWithAI"
 
     static let autoDetectDefault = true
     static let includeTranscriptDefault = false
     static let captureSystemAudioDefault = true
+    static let autoSummarizeDefault = true
 
     static func autoDetect(defaults: UserDefaults = .standard) -> Bool {
         defaults.object(forKey: autoDetectKey) as? Bool ?? autoDetectDefault
@@ -26,6 +28,10 @@ enum MeetingSettings {
 
     static func captureSystemAudio(defaults: UserDefaults = .standard) -> Bool {
         defaults.object(forKey: captureSystemAudioKey) as? Bool ?? captureSystemAudioDefault
+    }
+
+    static func autoSummarize(defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: autoSummarizeKey) as? Bool ?? autoSummarizeDefault
     }
 }
 

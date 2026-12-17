@@ -8,15 +8,24 @@ struct JotletMenuBarView: View {
     @AppStorage("fontSize") private var fontSize: Double = 16
     @AppStorage(EditorSettings.fontFamilyKey) private var fontFamily: EditorFontFamily = .system
 
+    private var isWindowVisibleAndActive: Bool {
+        NSApp.isActive && (AppWindow.storedWindow?.isVisible ?? false)
+    }
+
     var body: some View {
-        Button("Show Jotlet") {
-            showWindow()
+        Button(isWindowVisibleAndActive ? "Hide Jotlet" : "Show Jotlet") {
+            if isWindowVisibleAndActive {
+                AppWindow.toggle()
+            } else {
+                showWindow()
+            }
         }
 
         Button("New Note") {
             showWindow()
             store.createNote()
         }
+        .keyboardShortcut("n", modifiers: .command)
 
         Divider()
 
@@ -40,6 +49,7 @@ struct JotletMenuBarView: View {
                 showWindow()
                 meetingService.startMeeting()
             }
+            .keyboardShortcut("r", modifiers: [.command, .shift])
         }
 
         Divider()
@@ -47,12 +57,14 @@ struct JotletMenuBarView: View {
         SettingsLink {
             Text("Settings…")
         }
+        .keyboardShortcut(",", modifiers: .command)
 
         Divider()
 
         Button("Quit Jotlet") {
             NSApp.terminate(nil)
         }
+        .keyboardShortcut("q", modifiers: .command)
     }
 
     private func showWindow() {

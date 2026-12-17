@@ -25,14 +25,26 @@ final class NotesStore {
 
     private static let saveDelay: Duration = .milliseconds(500)
     private static let logger = Logger(subsystem: "com.hectortorrez.jotlet", category: "NotesStore")
-    private actor SaveWorker {
-        func save(_ snapshot: LibrarySnapshot, to storage: NotesFileStorage) throws {
-            try storage.save(snapshot)
+    private final class SaveCoordinator: @unchecked Sendable {
+        private let lock = NSLock()
+        private var latestWrittenGeneration = 0
+
+        func write(_ snapshot: LibrarySnapshot, generation: Int, to storage: NotesFileStorage) throws {
+            try lock.withLock {
+                guard generation >= latestWrittenGeneration else { return }
+                try storage.save(snapshot)
+                latestWrittenGeneration = generation
+            }
         }
     }
-    @ObservationIgnored private let saveWorker = SaveWorker()
+    @ObservationIgnored private let saveCoordinator = SaveCoordinator()
 
-    init(notes: [Note] = [], storage: NotesFileStorage? = nil, now: @escaping () -> Date = Date.init) {
+    init(
+        notes: [Note] = [],
+        storage: NotesFileStorage? = nil,
+        seedWelcomeNote: Bool = false,
+        now: @escaping () -> Date = Date.init
+    ) {
         self.now = now
         self.storage = storage
         let createdAt = now()
@@ -53,7 +65,10 @@ final class NotesStore {
             }
             self.trash = library.trash
         case .missing:
-            let workspace = Workspace.makeDefault(notes: notes, now: createdAt)
+            let initialNotes = (notes.isEmpty && seedWelcomeNote)
+                ? [Self.makeWelcomeNote(now: createdAt)]
+                : notes
+            let workspace = Workspace.makeDefault(notes: initialNotes, now: createdAt)
             self.workspaces = [workspace]
             self.selectedWorkspaceID = workspace.id
             self.trash = []
@@ -511,12 +526,14 @@ final class NotesStore {
         backgroundSave = nil
         guard let storage, !savesBlocked else { return }
         saveGeneration += 1
+        let generation = saveGeneration
+        let snapshot = LibrarySnapshot(
+            workspaces: workspaces,
+            selectedWorkspaceID: selectedWorkspaceID,
+            trash: trash
+        )
         do {
-            try storage.save(LibrarySnapshot(
-                workspaces: workspaces,
-                selectedWorkspaceID: selectedWorkspaceID,
-                trash: trash
-            ))
+            try saveCoordinator.write(snapshot, generation: generation, to: storage)
             saveError = nil
         } catch {
             saveError = error.localizedDescription
@@ -524,8 +541,8 @@ final class NotesStore {
         }
     }
 
-    /// Serializes and writes the latest snapshot on a background actor so
-    /// typing and app switches stay responsive.
+    /// Serializes and writes the latest snapshot off the main actor so
+    /// typing and app switches stay responsive while preventing stale overwrites.
     private func saveInBackground() {
         pendingSave?.cancel()
         pendingSave = nil
@@ -542,17 +559,21 @@ final class NotesStore {
         )
         saveGeneration += 1
         let generation = saveGeneration
-        let worker = saveWorker
+        let coordinator = saveCoordinator
 
-        backgroundSave = Task { [weak self] in
+        backgroundSave = Task.detached(priority: .utility) { [weak self] in
             do {
-                try await worker.save(snapshot, to: storage)
-                guard let self, self.saveGeneration == generation else { return }
-                self.saveError = nil
+                try coordinator.write(snapshot, generation: generation, to: storage)
+                await MainActor.run {
+                    guard let self, self.saveGeneration == generation else { return }
+                    self.saveError = nil
+                }
             } catch {
-                guard let self, self.saveGeneration == generation else { return }
-                self.saveError = error.localizedDescription
-                Self.logger.error("Failed to save notes: \(error.localizedDescription, privacy: .public)")
+                await MainActor.run {
+                    guard let self, self.saveGeneration == generation else { return }
+                    self.saveError = error.localizedDescription
+                    Self.logger.error("Failed to save notes: \(error.localizedDescription, privacy: .public)")
+                }
             }
         }
     }
@@ -608,5 +629,31 @@ final class NotesStore {
             }
             return workspace
         }
+    }
+
+    private static func makeWelcomeNote(now: Date) -> Note {
+        let markdown = """
+        # Welcome to Jotlet
+
+        Your floating scratchpad and local meeting companion for macOS — powered by your own **Claude Code**, **Codex**, or **Gemini CLI** subscription.
+
+        - [ ] Press `⌃⌥B` anytime to summon or hide Jotlet — even over full-screen apps
+        - [ ] Press `⌘J` to summarize, polish, or extract tasks using your local AI CLI (zero API keys)
+        - [ ] Press `⇧⌘R` during a call to transcribe 100% on-device and generate structured meeting notes
+        - [ ] Press `⌘K` for the command palette, or `⌘P` to jump across workspaces
+        - [ ] Try Markdown shortcuts: type `# `, `- `, `[] `, `> `, or `` `code` ``
+
+        Click any checkbox above to check it off. When you’re ready, press `⌘N` for a fresh note.
+        """
+        let attributed = MarkdownImporter.attributedString(
+            from: markdown,
+            fontSize: NoteFileService.preferredFontSize(),
+            family: NoteFileService.preferredFontFamily()
+        )
+        return Note(
+            content: attributed.string,
+            richTextData: RichTextCoding.data(from: attributed),
+            createdAt: now
+        )
     }
 }

@@ -56,6 +56,13 @@ enum RichTextSanitizer {
     }
 
     static func stripExternalResources(fromHTML html: String) -> String {
+        if let doc = try? XMLDocument(xmlString: html, options: [.documentTidyHTML]),
+           let root = doc.rootElement() {
+            scrubHTMLElement(root)
+            return doc.xmlString(options: [.nodeCompactEmptyElement])
+        }
+
+        // Strict regex fallback when XMLDocument cannot tidy malformed HTML.
         var result = html
         for regex in externalResourcePatterns {
             let range = NSRange(result.startIndex..., in: result)
@@ -64,13 +71,45 @@ enum RichTextSanitizer {
         return result
     }
 
+    private static let droppedHTMLTags: Set<String> = [
+        "script", "style", "iframe", "object", "embed", "video", "audio",
+        "picture", "svg", "noscript", "img", "link", "source", "meta", "base",
+        "input", "form", "head", "canvas", "applet", "frame", "frameset"
+    ]
+
+    private static func scrubHTMLElement(_ element: XMLElement) {
+        if let attributes = element.attributes {
+            for attr in attributes {
+                guard let name = attr.name?.lowercased() else { continue }
+                if name == "href", element.name?.lowercased() == "a",
+                   let value = attr.stringValue,
+                   let normalized = RichTextLink.normalized(value) {
+                    attr.stringValue = normalized
+                } else {
+                    element.removeAttribute(forName: attr.name ?? name)
+                }
+            }
+        }
+
+        guard let children = element.children else { return }
+        for child in children.reversed() {
+            guard let childElement = child as? XMLElement else { continue }
+            let tag = childElement.name?.lowercased() ?? ""
+            if droppedHTMLTags.contains(tag) {
+                childElement.detach()
+            } else {
+                scrubHTMLElement(childElement)
+            }
+        }
+    }
+
     private static let externalResourcePatterns: [NSRegularExpression] = [
-        // Paired tags whose contents can load external assets or execute scripts.
-        #"(?is)<(script|style|iframe|object|embed|video|audio|picture|svg|noscript)\b[^>]*>.*?</\1>"#,
+        // Paired or unclosed tags whose contents can load external assets or execute scripts.
+        #"(?is)<(script|style|iframe|object|embed|video|audio|picture|svg|noscript)\b[^>]*>(?:.*?</\1>|.*$)"#,
         // Void/self-closing tags that reference external URLs.
-        #"(?is)<(img|link|source|embed|iframe|meta|base)\b[^>]*/?>"#,
-        // Inline style attributes containing url(...) references.
-        #"(?is)\s+style\s*=\s*(?:"[^"]*url\s*\([^"]*"|'[^']*url\s*\([^']*')"#,
+        #"(?is)<(img|link|source|embed|iframe|meta|base|input)\b[^>]*/?>"#,
+        // Strip all style, src, srcset, background, poster, and event-handler attributes.
+        #"(?is)\s+(?:style|src|srcset|background|poster|on[a-z]+)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)"#,
     ].compactMap { try? NSRegularExpression(pattern: $0) }
 
     static func sanitize(

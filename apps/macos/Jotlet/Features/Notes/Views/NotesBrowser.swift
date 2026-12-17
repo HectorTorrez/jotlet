@@ -7,6 +7,7 @@ struct NotesBrowser: View {
     let onSelect: (Note.ID) -> Void
 
     @State private var scope: Scope = .workspace
+    @State private var searchQuery = ""
     @Environment(\.themeAccent) private var accent
 
     private enum Scope: String, CaseIterable, Identifiable, Hashable {
@@ -72,7 +73,6 @@ struct NotesBrowser: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .pointerCursor()
             .padding(.horizontal, 10)
             .padding(.top, 10)
             .accessibilityLabel("Search scope")
@@ -81,12 +81,13 @@ struct NotesBrowser: View {
                 placeholder: scope == .workspace ? "Search notes" : "Search all notes",
                 emptyMessage: "No matching notes",
                 items: results,
-                rowHeight: 54,
+                rowHeight: searchQuery.trimmingCharacters(in: .whitespaces).isEmpty ? 54 : 66,
                 listCaption: caption,
                 emptyIcon: "note.text",
                 matches: { result, query in
                     result.note.content.localizedCaseInsensitiveContains(query)
                 },
+                onQueryChange: { searchQuery = $0 },
                 onSelect: { result in
                     if result.workspaceID != store.selectedWorkspaceID {
                         store.selectWorkspace(result.workspaceID)
@@ -102,9 +103,15 @@ struct NotesBrowser: View {
                                     .foregroundStyle(.orange)
                                     .accessibilityHidden(true)
                             }
-                            Text(result.note.title)
+                            Text(highlightedText(result.note.title, query: searchQuery))
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(result.note.isEmpty ? .secondary : .primary)
+                                .lineLimit(1)
+                        }
+                        if let snippet = matchSnippet(in: result.note, query: searchQuery) {
+                            Text(highlightedText(snippet, query: searchQuery))
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
                                 .lineLimit(1)
                         }
                         HStack(spacing: 5) {
@@ -191,6 +198,29 @@ struct NotesBrowser: View {
 
     private func characterLabel(for note: Note) -> String {
         LocalizedCount.characters(note.characterCount)
+    }
+
+    private func matchSnippet(in note: Note, query: String) -> String? {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let lines = note.content
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        guard lines.count > 1 else { return nil }
+        return lines.dropFirst().first { $0.localizedCaseInsensitiveContains(trimmed) }
+    }
+
+    private func highlightedText(_ source: String, query: String) -> AttributedString {
+        var attributed = AttributedString(source)
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let range = attributed.range(of: trimmed, options: .caseInsensitive) else {
+            return attributed
+        }
+        attributed[range].foregroundColor = accent
+        attributed[range].inlinePresentationIntent = .stronglyEmphasized
+        return attributed
     }
 }
 

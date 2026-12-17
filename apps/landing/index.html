@@ -4,8 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
-  <title>Jotlet — A tiny floating notes window for macOS</title>
-  <meta name="description" content="A tiny, glassy, floating notes window for macOS. Rich text, workspaces, a restorable trash, and a global shortcut that brings it back from anywhere.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none';">
+  <meta name="referrer" content="no-referrer">
+  <title>Jotlet — Floating notes &amp; meeting companion for macOS</title>
+  <meta name="description" content="A tiny, glassy floating notes window and bot-free meeting companion for macOS — powered by your own Claude Code, Codex, or Gemini CLI subscription. Zero API keys, zero telemetry.">
   <link rel="icon" href="icon.png" type="image/png">
   <style>
     :root {
@@ -16,10 +18,10 @@
       --line: rgba(255, 255, 255, 0.11);
       --line-strong: rgba(255, 255, 255, 0.18);
       --text: #f5f3ef;
-      --muted: #aaa59d;
-      --faint: #77736d;
-      --accent: #ffb454;
-      --accent-soft: rgba(255, 180, 84, 0.16);
+      --muted: #b6b0a6;
+      --faint: #9a948b;
+      --accent: #f59e0b;
+      --accent-soft: rgba(245, 158, 11, 0.16);
       --blue: #8bb8ff;
       --green: #8ee0b0;
       --shadow: 0 40px 120px rgba(0, 0, 0, 0.55);
@@ -39,10 +41,10 @@
         --line: rgba(24, 20, 14, 0.12);
         --line-strong: rgba(24, 20, 14, 0.2);
         --text: #1b1915;
-        --muted: #625d54;
-        --faint: #8a847a;
-        --accent: #a85b00;
-        --accent-soft: rgba(168, 91, 0, 0.12);
+        --muted: #5b564e;
+        --faint: #5e5950;
+        --accent: #b45309;
+        --accent-soft: rgba(180, 83, 9, 0.12);
         --blue: #2d5fae;
         --green: #1f6b48;
         --shadow: 0 40px 100px rgba(55, 44, 25, 0.2);
@@ -495,14 +497,98 @@
       .cta { flex-direction: column; align-items: flex-start; }
     }
 
+    .demo-controls {
+      margin-top: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .demo-controls label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .demo-controls input[type="range"] {
+      width: 84px;
+      accent-color: var(--accent);
+    }
+    .swatches {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .swatch {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 1.5px solid transparent;
+      padding: 0;
+      cursor: pointer;
+    }
+    .swatch[aria-pressed="true"] {
+      border-color: var(--text);
+      transform: scale(1.12);
+    }
+    .checklist li {
+      cursor: pointer;
+      user-select: none;
+      transition: opacity 0.15s ease;
+    }
+    .checklist li.done {
+      opacity: 0.58;
+      text-decoration: line-through;
+    }
+    .meeting-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0 14px 12px;
+      padding: 7px 11px;
+      border-radius: 11px;
+      background: var(--surface-strong);
+      border: 1px solid var(--line);
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+    .meeting-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #ef4444;
+      flex: none;
+    }
+    .meeting-pill strong {
+      color: var(--text);
+      font-family: var(--mono);
+      font-weight: 600;
+    }
+    .meeting-pill .tag {
+      margin-left: auto;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+      font-size: 0.7rem;
+    }
+
     @media (max-width: 640px) {
-      .site-header { align-items: flex-start; }
-      .nav { gap: 14px; flex-wrap: wrap; justify-content: flex-end; }
-      .nav .ghost { padding: 6px 10px; }
+      .site-header { align-items: center; }
+      .nav { gap: 14px; }
+      .nav a:not(.ghost) { display: none; }
+      .nav .ghost { padding: 6px 12px; }
       .features { grid-template-columns: 1fr; }
       h1 { max-width: 14ch; }
       .micro { gap: 6px 14px; }
       .note { padding: 18px; }
+      .demo-controls { flex-wrap: wrap; justify-content: center; border-radius: 16px; }
       footer { flex-direction: column; align-items: flex-start; }
     }
   </style>
@@ -526,11 +612,12 @@
   <main id="main">
     <section class="wrap hero" aria-labelledby="hero-title">
       <div class="hero-copy">
-        <span class="eyebrow">macOS 15+ · Free &amp; open source</span>
-        <h1 id="hero-title">Notes that stay <em>out of the way.</em></h1>
+        <span class="eyebrow">macOS 15+ · Liquid Glass on macOS 26 · MIT</span>
+        <h1 id="hero-title">Floating notes &amp; <em>meeting AI</em>, zero API keys.</h1>
         <p class="lede">
-          A tiny, glassy notes window that floats over your work. Jot it down,
-          hit <strong>⌃⌥B</strong> when you need it again, and keep moving.
+          A tiny, glassy macOS scratchpad that floats even over full-screen apps.
+          Transcribe calls <strong>100% on-device</strong> with no bots, and summarize with your own
+          <strong>Claude Code</strong>, <strong>Codex</strong>, or <strong>Gemini CLI</strong> subscription.
         </p>
         <div class="actions">
           <a class="button primary" href="https://github.com/HectorTorrez/jotlet/releases/latest">
@@ -539,38 +626,53 @@
           <a class="button" href="https://github.com/HectorTorrez/jotlet">View source</a>
         </div>
         <ul class="micro" aria-label="Highlights">
-          <li>No accounts</li>
-          <li>No telemetry</li>
-          <li>Local JSON</li>
+          <li>Zero API keys</li>
+          <li>No meeting bots</li>
+          <li>On-device speech</li>
+          <li>Zero telemetry</li>
           <li>MIT licensed</li>
         </ul>
       </div>
 
       <div class="window-stage">
         <div class="glow" aria-hidden="true"></div>
-        <div class="window" role="img" aria-label="Preview of a Jotlet note with headings, a checklist, and a block quote">
+        <div class="window" id="demo-window" aria-label="Interactive preview of Jotlet">
           <div class="titlebar">
             <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
-            <span class="workspace">▣ Personal</span>
+            <span class="workspace">▣ Work</span>
             <span class="spacer"></span>
+            <span class="keycap">⇧⌘R</span>
+            <span class="keycap">⌘J</span>
             <span class="keycap">⌘K</span>
           </div>
           <div class="note">
-            <div class="note-title">Launch checklist</div>
-            <p class="date">Tuesday · 4:32 PM</p>
-            <h3>Before the demo</h3>
-            <ul class="checklist">
-              <li><span class="check" aria-hidden="true">✓</span> Finalize the landing page</li>
-              <li><span class="check" aria-hidden="true">✓</span> Notarize the build</li>
-              <li><span class="box" aria-hidden="true"></span> Record the walkthrough</li>
+            <div class="note-title">Q4 Launch Sync</div>
+            <h3>Action items</h3>
+            <ul class="checklist" id="demo-checklist">
+              <li class="done" role="checkbox" aria-checked="true" tabindex="0"><span class="check" aria-hidden="true">✓</span> Ship notarized macOS build</li>
+              <li role="checkbox" aria-checked="false" tabindex="0"><span class="box" aria-hidden="true"></span> Press <code>⌘J</code> to polish with Claude Code</li>
+              <li role="checkbox" aria-checked="false" tabindex="0"><span class="box" aria-hidden="true"></span> Share recap in Slack after call</li>
             </ul>
-            <p>Use <code>⌃⌥B</code> to bring Jotlet back from anywhere.</p>
-            <blockquote>Keep it tiny. Keep it fast.</blockquote>
+            <blockquote>Click any checkbox above — or slide Glass ↔ Solid below.</blockquote>
           </div>
-          <div class="formatbar" aria-hidden="true">
-            <span>H</span><span>I</span><span>↗</span><span>&lt;/&gt;</span>
-            <span class="active">☑</span><span class="dot-sep"></span>
-            <span>¶</span><span>≡</span><span>Aa</span>
+          <div class="meeting-pill" aria-hidden="true">
+            <span class="meeting-dot"></span>
+            <strong>04:18</strong>
+            <span>Mic + System Audio · On-device</span>
+            <span class="tag">Claude Code</span>
+          </div>
+        </div>
+        <div class="demo-controls" aria-label="Interactive preview controls">
+          <label>
+            <span>Glass</span>
+            <input type="range" id="opacity-slider" min="35" max="100" value="75" aria-label="Window opacity">
+            <span>Solid</span>
+          </label>
+          <div class="swatches" role="group" aria-label="Accent color">
+            <button type="button" class="swatch" data-accent="#f59e0b" data-soft="rgba(245,158,11,0.16)" style="background:#f59e0b" aria-label="Amber accent" aria-pressed="true"></button>
+            <button type="button" class="swatch" data-accent="#a855f7" data-soft="rgba(168,85,247,0.16)" style="background:#a855f7" aria-label="Purple accent" aria-pressed="false"></button>
+            <button type="button" class="swatch" data-accent="#3b82f6" data-soft="rgba(59,130,246,0.16)" style="background:#3b82f6" aria-label="Blue accent" aria-pressed="false"></button>
+            <button type="button" class="swatch" data-accent="#9ca3af" data-soft="rgba(156,163,175,0.16)" style="background:#9ca3af" aria-label="Graphite accent" aria-pressed="false"></button>
           </div>
         </div>
       </div>
@@ -579,54 +681,54 @@
     <section class="wrap" id="features" aria-labelledby="features-title">
       <div class="section-head">
         <span class="kicker">Everything you need, nothing you don’t</span>
-        <h2 id="features-title">A real editor in a very small window.</h2>
-        <p>Rich text, workspaces, a real trash, and the Mac integrations that make it feel native.</p>
+        <h2 id="features-title">Your floating scratchpad + local meeting copilot.</h2>
+        <p>Built natively in Swift &amp; AppKit. No Electron, no extra AI subscription, no bots joining your calls.</p>
       </div>
       <div class="features">
         <article class="card">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></svg>
+          <h3>AI with your own CLI (⌘J)</h3>
+          <p>Auto-detects <strong>Claude Code</strong>, <strong>Codex</strong>, and <strong>Gemini CLI</strong> on your Mac. Summarize, polish, or extract tasks using the subscription you already pay for — zero API keys.</p>
+        </article>
+        <article class="card">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M8 7v10M16 7v10M4 10v4M20 10v4"/></svg>
+          <h3>Bot-free meeting notes (⇧⌘R)</h3>
+          <p>Detects Zoom, Meet, Teams, Slack, and FaceTime calls. Captures mic + system audio via Core Audio Process Taps, transcribes <strong>100% on-device</strong>, and merges your manual notes into a structured recap.</p>
+        </article>
+        <article class="card">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg>
           <h3>Rich text, Markdown speed</h3>
-          <p>Headings, checklists, quotes, code, and links. Type <code># </code> or <code>- </code> to format as you go.</p>
-        </article>
-        <article class="card">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h7v7H4zM13 10h7v7h-7z"/></svg>
-          <h3>Workspaces</h3>
-          <p>Separate sets of notes for personal, work, and whatever else. Duplicate or move notes between them.</p>
-        </article>
-        <article class="card">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M7 7l1 13h8l1-13"/></svg>
-          <h3>A trash that persists</h3>
-          <p>Deleted notes survive relaunches and workspace switches. Restore one or empty the trash when you’re sure.</p>
-        </article>
-        <article class="card">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg>
-          <h3>Search every workspace</h3>
-          <p>Search the current workspace or every note at once. Results show where each note lives.</p>
+          <p>Headings, interactive checklists, quotes, inline code, and links. Type <code># </code>, <code>- </code>, or <code>[] </code> to format as you write.</p>
         </article>
         <article class="card">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18"/></svg>
-          <h3>Global quick capture</h3>
-          <p><strong>⌃⌥B</strong> toggles Jotlet from any app. The menu bar extra can open a new note in one click.</p>
+          <h3>Floats over full-screen apps</h3>
+          <p><strong>⌃⌥B</strong> summons Jotlet from any Space or full-screen window without pulling you out of flow. Pin it on top or tuck it in the menu bar.</p>
+        </article>
+        <article class="card">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h7v7H4zM13 10h7v7h-7z"/></svg>
+          <h3>Workspaces &amp; global search</h3>
+          <p>Separate personal, work, and project notes. Press <strong>⌘P</strong> to search across every workspace with highlighted match snippets.</p>
+        </article>
+        <article class="card">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M7 7l1 13h8l1-13"/></svg>
+          <h3>Persistent trash &amp; instant undo</h3>
+          <p>Deleted notes survive relaunches with one-click Undo. Per-note undo history stays intact even when you switch notes.</p>
         </article>
         <article class="card">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
           <h3>Portable by design</h3>
-          <p>Export Markdown, RTF, or HTML. Copy a note with formatting or as clean GitHub-flavored Markdown.</p>
+          <p>Export Markdown, RTF, or HTML. Copy rich text or clean GitHub-flavored Markdown (<strong>⇧⌘M</strong>). Import existing notes in seconds.</p>
         </article>
         <article class="card">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>
-          <h3>Data safety</h3>
-          <p>Daily backups, owner-only file permissions, corrupt-file recovery, and visible save errors.</p>
-        </article>
-        <article class="card">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-5 4 10 2-5h6"/></svg>
-          <h3>Quiet by default</h3>
-          <p>No accounts, no analytics, no network requests. Your notes stay in a local JSON file.</p>
+          <h3>Local-first &amp; transparent</h3>
+          <p>Zero telemetry. Notes and speech recognition stay 100% on-device with owner-only permissions and 14-day backups. AI runs only when you trigger it.</p>
         </article>
         <article class="card">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
-          <h3>Readable in any mode</h3>
-          <p>System, serif, rounded, or monospaced text; 12–28 pt sizing; reduced motion and transparency support.</p>
+          <h3>Obsessive macOS craft</h3>
+          <p>Native Liquid Glass on macOS 26, system/serif/rounded/mono fonts, custom accents, and full reduced-motion &amp; transparency support.</p>
         </article>
       </div>
     </section>
@@ -636,17 +738,17 @@
         <div class="section-head">
           <span class="kicker">Keyboard first</span>
           <h2 id="shortcuts-title">Stay in the flow.</h2>
-          <p>Everything important has a shortcut. The ⌘K panel shows the same list, searchable.</p>
+          <p>Everything important has a shortcut. Press <strong>⌘K</strong> anytime to search every command.</p>
         </div>
         <div class="shortcuts">
-          <div class="shortcut-row"><span>Actions panel</span><span class="keys"><kbd>⌘</kbd><kbd>K</kbd></span></div>
+          <div class="shortcut-row"><span>AI Assistant (Claude / Codex / Gemini)</span><span class="keys"><kbd>⌘</kbd><kbd>J</kbd></span></div>
+          <div class="shortcut-row"><span>Record &amp; Summarize Meeting</span><span class="keys"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>R</kbd></span></div>
+          <div class="shortcut-row"><span>Actions palette</span><span class="keys"><kbd>⌘</kbd><kbd>K</kbd></span></div>
+          <div class="shortcut-row"><span>Browse &amp; search notes</span><span class="keys"><kbd>⌘</kbd><kbd>P</kbd></span></div>
           <div class="shortcut-row"><span>New note</span><span class="keys"><kbd>⌘</kbd><kbd>N</kbd></span></div>
-          <div class="shortcut-row"><span>Browse notes</span><span class="keys"><kbd>⌘</kbd><kbd>P</kbd></span></div>
-          <div class="shortcut-row"><span>Duplicate note</span><span class="keys"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>D</kbd></span></div>
+          <div class="shortcut-row"><span>Switch workspace</span><span class="keys"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>O</kbd></span></div>
           <div class="shortcut-row"><span>Copy as Markdown</span><span class="keys"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>M</kbd></span></div>
-          <div class="shortcut-row"><span>Trash</span><span class="keys"><kbd>⌥</kbd><kbd>⌘</kbd><kbd>T</kbd></span></div>
-          <div class="shortcut-row"><span>Show/hide Jotlet</span><span class="keys"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>B</kbd></span></div>
-          <div class="shortcut-row"><span>Find in note</span><span class="keys"><kbd>⌘</kbd><kbd>F</kbd></span></div>
+          <div class="shortcut-row"><span>Show / hide Jotlet globally</span><span class="keys"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>B</kbd></span></div>
         </div>
       </div>
     </section>
@@ -690,12 +792,58 @@
   </main>
 
   <footer class="wrap">
-    <span>© 2026 Jotlet. Built for macOS.</span>
+    <span>© 2026 Jotlet. Built natively for macOS.</span>
     <div class="footer-links">
       <a href="https://github.com/HectorTorrez/jotlet">GitHub</a>
       <a href="https://github.com/HectorTorrez/jotlet/releases/latest">Releases</a>
       <a href="https://github.com/HectorTorrez/jotlet/blob/main/LICENSE">MIT License</a>
     </div>
   </footer>
+  <script>
+    (function () {
+      var list = document.getElementById('demo-checklist');
+      if (list) {
+        function toggleItem(li) {
+          var done = li.classList.toggle('done');
+          li.setAttribute('aria-checked', done ? 'true' : 'false');
+          var marker = li.querySelector('span');
+          if (marker) {
+            marker.className = done ? 'check' : 'box';
+            marker.textContent = done ? '✓' : '';
+          }
+        }
+        list.addEventListener('click', function (e) {
+          var li = e.target.closest('li');
+          if (li) toggleItem(li);
+        });
+        list.addEventListener('keydown', function (e) {
+          if (e.key === ' ' || e.key === 'Enter') {
+            var li = e.target.closest('li');
+            if (li) { e.preventDefault(); toggleItem(li); }
+          }
+        });
+      }
+
+      var slider = document.getElementById('opacity-slider');
+      var win = document.getElementById('demo-window');
+      if (slider && win) {
+        slider.addEventListener('input', function () {
+          var alpha = Number(slider.value) / 100;
+          win.style.opacity = String(0.55 + alpha * 0.45);
+        });
+      }
+
+      var swatches = document.querySelectorAll('.swatch');
+      swatches.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          document.documentElement.style.setProperty('--accent', btn.dataset.accent);
+          document.documentElement.style.setProperty('--accent-soft', btn.dataset.soft);
+          swatches.forEach(function (other) {
+            other.setAttribute('aria-pressed', other === btn ? 'true' : 'false');
+          });
+        });
+      });
+    })();
+  </script>
 </body>
 </html>

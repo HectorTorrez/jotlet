@@ -120,10 +120,26 @@ struct NotesFileStorage: Sendable {
             withIntermediateDirectories: true,
             attributes: [.posixPermissions: 0o700]
         )
+        try? fileManager.setAttributes(
+            [.posixPermissions: 0o700],
+            ofItemAtPath: directory.path
+        )
 
         createDailyBackupIfNeeded()
 
-        try Self.makeEncoder().encode(snapshot).write(to: url, options: .atomic)
+        let data = try Self.makeEncoder().encode(snapshot)
+        let tempURL = directory.appendingPathComponent(".notes-\(UUID().uuidString).tmp")
+        fileManager.createFile(
+            atPath: tempURL.path,
+            contents: data,
+            attributes: [.posixPermissions: 0o600]
+        )
+        do {
+            _ = try fileManager.replaceItemAt(url, withItemAt: tempURL)
+        } catch {
+            try? fileManager.removeItem(at: tempURL)
+            throw error
+        }
         try? fileManager.setAttributes(
             [.posixPermissions: 0o600],
             ofItemAtPath: url.path
@@ -139,6 +155,10 @@ struct NotesFileStorage: Sendable {
             at: directory,
             withIntermediateDirectories: true,
             attributes: [.posixPermissions: 0o700]
+        )
+        try? fileManager.setAttributes(
+            [.posixPermissions: 0o700],
+            ofItemAtPath: directory.path
         )
 
         let name = "notes-\(Self.dayStamp(for: Date())).json"

@@ -17,6 +17,24 @@ enum CLIProvider {
             .appendingPathComponent("jotlet-ai-sandbox", isDirectory: true)
     }
 
+    static func sanitizedModel(_ model: String) -> String {
+        let trimmed = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= 128 else { return "" }
+        guard let first = trimmed.first, first.isASCII, (first.isLetter || first.isNumber) else {
+            return ""
+        }
+        let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._:/-")
+        guard trimmed.unicodeScalars.allSatisfy({ allowed.contains($0) }) else {
+            return ""
+        }
+        return trimmed
+    }
+
+    static func isSafeExecutablePath(_ path: String) -> Bool {
+        guard !path.isEmpty, path.hasPrefix("/") else { return false }
+        return !path.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
+    }
+
     static func buildInvocation(
         provider: AIProviderKind,
         executablePath: String,
@@ -27,7 +45,7 @@ enum CLIProvider {
         workingDirectory: URL = isolatedWorkingDirectory(),
         tempOutputURL: URL? = nil
     ) -> CLIInvocation {
-        let trimmedModel = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedModel = sanitizedModel(model)
         let userPayload = composeUserPayload(instruction: instruction, noteMarkdown: noteMarkdown)
 
         switch provider {
@@ -51,7 +69,7 @@ enum CLIProvider {
             )
 
         case .codex:
-            let outputURL = tempOutputURL ?? FileManager.default.temporaryDirectory
+            let outputURL = tempOutputURL ?? workingDirectory
                 .appendingPathComponent("jotlet-codex-\(UUID().uuidString).md")
             var args = [
                 "exec",
@@ -76,7 +94,7 @@ enum CLIProvider {
             )
 
         case .gemini:
-            var args = ["-p", ""]
+            var args = ["-p", "", "--sandbox"]
             if !trimmedModel.isEmpty {
                 args.append(contentsOf: ["-m", trimmedModel])
             }
@@ -197,7 +215,7 @@ enum CLIProvider {
     @discardableResult
     static func launchSignInInTerminal(provider: AIProviderKind, executablePath: String?) -> Bool {
         let command: String
-        if let executablePath, !executablePath.isEmpty {
+        if let executablePath, isSafeExecutablePath(executablePath) {
             let escaped = executablePath.replacingOccurrences(of: "'", with: "'\\''")
             switch provider {
             case .claude: command = "'\(escaped)' auth login"
@@ -211,6 +229,8 @@ enum CLIProvider {
         let appleScriptCommand = command
             .replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "\n", with: "")
+            .replacingOccurrences(of: "\r", with: "")
         let source = """
         tell application "Terminal"
             activate
@@ -225,9 +245,7 @@ enum CLIProvider {
             }
         }
 
-        // Fallback: copy command and open Terminal.
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(command, forType: .string)
+        // Fallback: open Terminal without silently clobbering the user's clipboard.
         if let terminalURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal") {
             NSWorkspace.shared.openApplication(at: terminalURL, configuration: .init())
         }

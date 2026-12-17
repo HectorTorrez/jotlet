@@ -262,20 +262,42 @@ final class RichTextController {
         }
     }
 
-    /// Flips a task-list item between its unchecked box and its checkmark.
+    /// Flips a task-list item between its unchecked box and its checkmark,
+    /// applying subtle strikethrough + muted color on completed tasks with tactile feedback.
     func toggleChecklist() {
         guard isChecklist else { return }
+        var didToggle = false
         editParagraphs(actionName: String(localized: "Checklist")) { storage, range in
             self.enumerateParagraphs(in: range, storage: storage) { paragraph in
                 let paragraphStyle = self.mutableParagraphStyle(at: paragraph, storage: storage)
                 guard let list = paragraphStyle.textLists.first,
                       list.markerFormat == .box || list.markerFormat == .check else { return }
-                let marker: NSTextList.MarkerFormat = list.markerFormat == .check ? .box : .check
+                let checking = list.markerFormat != .check
+                let marker: NSTextList.MarkerFormat = checking ? .check : .box
                 let replacement = NSTextList(markerFormat: marker, options: 0)
                 replacement.startingItemNumber = list.startingItemNumber
                 paragraphStyle.textLists = [replacement]
                 storage.addAttribute(.paragraphStyle, value: paragraphStyle, range: paragraph)
+
+                let nsString = storage.string as NSString
+                var textRange = paragraph
+                if textRange.length > 0, nsString.character(at: NSMaxRange(textRange) - 1) == 10 {
+                    textRange.length -= 1
+                }
+                if textRange.length > 0 {
+                    if checking {
+                        storage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: textRange)
+                        storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: textRange)
+                    } else {
+                        storage.removeAttribute(.strikethroughStyle, range: textRange)
+                        storage.addAttribute(.foregroundColor, value: NSColor.labelColor, range: textRange)
+                    }
+                }
+                didToggle = true
             }
+        }
+        if didToggle {
+            NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .default)
         }
     }
 

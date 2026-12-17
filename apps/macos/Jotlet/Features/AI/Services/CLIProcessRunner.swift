@@ -67,18 +67,47 @@ enum CLIProcessError: LocalizedError, Equatable, Sendable {
 
 protocol CLIProcessRunning: Sendable {
     func run(_ invocation: CLIInvocation, timeout: Duration) async throws -> CLIProcessResult
+    func run(
+        _ invocation: CLIInvocation,
+        timeout: Duration,
+        onStdoutChunk: (@Sendable (String) -> Void)?
+    ) async throws -> CLIProcessResult
+}
+
+extension CLIProcessRunning {
+    func run(
+        _ invocation: CLIInvocation,
+        timeout: Duration,
+        onStdoutChunk: (@Sendable (String) -> Void)?
+    ) async throws -> CLIProcessResult {
+        try await run(invocation, timeout: timeout)
+    }
 }
 
 struct CLIProcessRunner: CLIProcessRunning {
+    private static let maxOutputBytes = 5 * 1024 * 1024
+
     func run(_ invocation: CLIInvocation, timeout: Duration = .seconds(180)) async throws -> CLIProcessResult {
-        try FileManager.default.createDirectory(
+        try await run(invocation, timeout: timeout, onStdoutChunk: nil)
+    }
+
+    func run(
+        _ invocation: CLIInvocation,
+        timeout: Duration = .seconds(180),
+        onStdoutChunk: (@Sendable (String) -> Void)?
+    ) async throws -> CLIProcessResult {
+        let fm = FileManager.default
+        try fm.createDirectory(
             at: invocation.workingDirectory,
-            withIntermediateDirectories: true
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
         )
+        try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: invocation.workingDirectory.path)
+        Self.pruneStaleTempFiles(in: invocation.workingDirectory)
 
         defer {
             if let outputFileURL = invocation.outputFileURL {
-                try? FileManager.default.removeItem(at: outputFileURL)
+                try? fm.removeItem(at: outputFileURL)
             }
         }
 
@@ -87,7 +116,7 @@ struct CLIProcessRunner: CLIProcessRunning {
         return try await withTaskCancellationHandler {
             try await withThrowingTaskGroup(of: CLIProcessResult.self) { group in
                 group.addTask {
-                    try await self.execute(invocation, box: box)
+                    try await self.execute(invocation, box: box, onStdoutChunk: onStdoutChunk)
                 }
                 group.addTask {
                     try await Task.sleep(for: timeout)
@@ -106,9 +135,24 @@ struct CLIProcessRunner: CLIProcessRunning {
         }
     }
 
+    private static func pruneStaleTempFiles(in directory: URL) {
+        let fm = FileManager.default
+        guard let entries = try? fm.contentsOfDirectory(atPath: directory.path) else { return }
+        let cutoff = Date().addingTimeInterval(-3600)
+        for name in entries where name.hasPrefix("jotlet-codex-") && name.hasSuffix(".md") {
+            let fileURL = directory.appendingPathComponent(name)
+            if let values = try? fileURL.resourceValues(forKeys: [.contentModificationDateKey]),
+               let modified = values.contentModificationDate,
+               modified < cutoff {
+                try? fm.removeItem(at: fileURL)
+            }
+        }
+    }
+
     private func execute(
         _ invocation: CLIInvocation,
-        box: ProcessBox
+        box: ProcessBox,
+        onStdoutChunk: (@Sendable (String) -> Void)?
     ) async throws -> CLIProcessResult {
         try await withCheckedThrowingContinuation { continuation in
             let process = Process()
@@ -124,21 +168,32 @@ struct CLIProcessRunner: CLIProcessRunning {
             process.standardOutput = stdoutPipe
             process.standardError = stderrPipe
 
-            let stdoutBuffer = DataBuffer()
-            let stderrBuffer = DataBuffer()
+            let stdoutBuffer = DataBuffer(limit: Self.maxOutputBytes)
+            let stderrBuffer = DataBuffer(limit: Self.maxOutputBytes)
             let readGroup = DispatchGroup()
 
             readGroup.enter()
             DispatchQueue.global(qos: .userInitiated).async {
-                let data = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
-                stdoutBuffer.set(data)
+                let handle = stdoutPipe.fileHandleForReading
+                while true {
+                    let chunk = handle.availableData
+                    if chunk.isEmpty { break }
+                    stdoutBuffer.append(chunk)
+                    if let onStdoutChunk, let text = String(data: chunk, encoding: .utf8), !text.isEmpty {
+                        onStdoutChunk(text)
+                    }
+                }
                 readGroup.leave()
             }
 
             readGroup.enter()
             DispatchQueue.global(qos: .userInitiated).async {
-                let data = stderrPipe.fileHandleForReading.readDataToEndOfFile()
-                stderrBuffer.set(data)
+                let handle = stderrPipe.fileHandleForReading
+                while true {
+                    let chunk = handle.availableData
+                    if chunk.isEmpty { break }
+                    stderrBuffer.append(chunk)
+                }
                 readGroup.leave()
             }
 
@@ -225,17 +280,36 @@ private final class ProcessBox: @unchecked Sendable {
             return process
         }
         if let target, target.isRunning {
+            let pid = target.processIdentifier
             target.terminate()
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 2.0) {
+                if target.isRunning, pid > 0 {
+                    kill(pid, SIGKILL)
+                }
+            }
         }
     }
 }
 
 private final class DataBuffer: @unchecked Sendable {
     private let lock = NSLock()
+    private let limit: Int
     private var data = Data()
 
-    func set(_ newData: Data) {
-        lock.withLock { data = newData }
+    init(limit: Int) {
+        self.limit = limit
+    }
+
+    func append(_ chunk: Data) {
+        lock.withLock {
+            let remaining = limit - data.count
+            guard remaining > 0 else { return }
+            if chunk.count <= remaining {
+                data.append(chunk)
+            } else {
+                data.append(chunk.prefix(remaining))
+            }
+        }
     }
 
     func get() -> Data {

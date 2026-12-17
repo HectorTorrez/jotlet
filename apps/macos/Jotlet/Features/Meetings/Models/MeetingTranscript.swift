@@ -70,6 +70,7 @@ enum MeetingTranscriberError: LocalizedError, Sendable {
     case microphonePermissionDenied
     case speechPermissionDenied
     case recognizerUnavailable(String)
+    case onDeviceRecognitionUnavailable(String)
     case audioEngineFailed(String)
 
     var errorDescription: String? {
@@ -79,7 +80,9 @@ enum MeetingTranscriberError: LocalizedError, Sendable {
         case .speechPermissionDenied:
             String(localized: "Speech Recognition permission is required. Enable it in System Settings → Privacy & Security → Speech Recognition.")
         case .recognizerUnavailable(let locale):
-            String(localized: "On-device speech recognition isn’t available for \(locale).")
+            String(localized: "Speech recognition isn’t available for \(locale).")
+        case .onDeviceRecognitionUnavailable(let locale):
+            String(localized: "On-device speech recognition isn’t available for \(locale). Download the offline dictation model in System Settings → Keyboard → Dictation so audio never leaves your Mac.")
         case .audioEngineFailed(let reason):
             String(localized: "Couldn’t start audio capture: \(reason)")
         }

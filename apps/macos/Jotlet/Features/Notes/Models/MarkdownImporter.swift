@@ -300,12 +300,15 @@ enum MarkdownImporter {
         pattern: #"``(.+?)``|`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)|\*\*\*(.+?)\*\*\*|(?<![\p{L}\p{N}])___(.+?)___(?![\p{L}\p{N}])|\*\*(.+?)\*\*|(?<![\p{L}\p{N}])__(.+?)__(?![\p{L}\p{N}])|\*(.+?)\*|(?<![\p{L}\p{N}])_(.+?)_(?![\p{L}\p{N}])|~~(.+?)~~|<u>(.+?)</u>"#
     )
 
+    private static let maxInlineDepth = 8
+
     private static func inlineRuns(
         in string: String,
         inheritedStyles: InlineStyles = [],
-        inheritedLink: String? = nil
+        inheritedLink: String? = nil,
+        depth: Int = 0
     ) -> [InlineRun] {
-        guard let regex = inlineRegex else {
+        guard depth < maxInlineDepth, let regex = inlineRegex else {
             return [InlineRun(text: unescaped(string), styles: inheritedStyles, link: inheritedLink)]
         }
 
@@ -349,63 +352,72 @@ enum MarkdownImporter {
                 runs.append(contentsOf: inlineRuns(
                     in: inner,
                     inheritedStyles: inheritedStyles,
-                    inheritedLink: url
+                    inheritedLink: url,
+                    depth: depth + 1
                 ))
             } else if match.range(at: 5).location != NSNotFound {
                 let inner = nsString.substring(with: match.range(at: 5))
                 runs.append(contentsOf: inlineRuns(
                     in: inner,
                     inheritedStyles: inheritedStyles.union([.bold, .italic]),
-                    inheritedLink: inheritedLink
+                    inheritedLink: inheritedLink,
+                    depth: depth + 1
                 ))
             } else if match.range(at: 6).location != NSNotFound {
                 let inner = nsString.substring(with: match.range(at: 6))
                 runs.append(contentsOf: inlineRuns(
                     in: inner,
                     inheritedStyles: inheritedStyles.union([.bold, .italic]),
-                    inheritedLink: inheritedLink
+                    inheritedLink: inheritedLink,
+                    depth: depth + 1
                 ))
             } else if match.range(at: 7).location != NSNotFound {
                 let inner = nsString.substring(with: match.range(at: 7))
                 runs.append(contentsOf: inlineRuns(
                     in: inner,
                     inheritedStyles: inheritedStyles.union(.bold),
-                    inheritedLink: inheritedLink
+                    inheritedLink: inheritedLink,
+                    depth: depth + 1
                 ))
             } else if match.range(at: 8).location != NSNotFound {
                 let inner = nsString.substring(with: match.range(at: 8))
                 runs.append(contentsOf: inlineRuns(
                     in: inner,
                     inheritedStyles: inheritedStyles.union(.bold),
-                    inheritedLink: inheritedLink
+                    inheritedLink: inheritedLink,
+                    depth: depth + 1
                 ))
             } else if match.range(at: 9).location != NSNotFound {
                 let inner = nsString.substring(with: match.range(at: 9))
                 runs.append(contentsOf: inlineRuns(
                     in: inner,
                     inheritedStyles: inheritedStyles.union(.italic),
-                    inheritedLink: inheritedLink
+                    inheritedLink: inheritedLink,
+                    depth: depth + 1
                 ))
             } else if match.range(at: 10).location != NSNotFound {
                 let inner = nsString.substring(with: match.range(at: 10))
                 runs.append(contentsOf: inlineRuns(
                     in: inner,
                     inheritedStyles: inheritedStyles.union(.italic),
-                    inheritedLink: inheritedLink
+                    inheritedLink: inheritedLink,
+                    depth: depth + 1
                 ))
             } else if match.range(at: 11).location != NSNotFound {
                 let inner = nsString.substring(with: match.range(at: 11))
                 runs.append(contentsOf: inlineRuns(
                     in: inner,
                     inheritedStyles: inheritedStyles.union(.strikeThrough),
-                    inheritedLink: inheritedLink
+                    inheritedLink: inheritedLink,
+                    depth: depth + 1
                 ))
             } else if match.range(at: 12).location != NSNotFound {
                 let inner = nsString.substring(with: match.range(at: 12))
                 runs.append(contentsOf: inlineRuns(
                     in: inner,
                     inheritedStyles: inheritedStyles.union(.underline),
-                    inheritedLink: inheritedLink
+                    inheritedLink: inheritedLink,
+                    depth: depth + 1
                 ))
             }
 

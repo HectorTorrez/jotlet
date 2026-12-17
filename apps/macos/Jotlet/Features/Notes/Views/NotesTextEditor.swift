@@ -9,12 +9,14 @@ struct NotesTextEditor: NSViewRepresentable {
     var preferences: EditorPreferences
     var accessibilityLabel: String
     var caretColor: Color
+    var bottomInset: CGFloat = 52
     var controller: RichTextController
     var onTextChange: (Note.ID, String) -> Void
     var onRichTextChange: (Note.ID, String, Data?) -> Void
     /// Handles Escape while the editor is focused. Return `true` to consume the
     /// key, or `false` to let the text view's default behavior run.
     var onEscape: () -> Bool
+    var onScrollOffsetChange: ((CGFloat) -> Void)? = nil
 
     nonisolated static let horizontalInset: CGFloat = 24
     nonisolated static let topInset: CGFloat = 6
@@ -46,7 +48,9 @@ struct NotesTextEditor: NSViewRepresentable {
         scrollView.autohidesScrollers = true
         scrollView.scrollerStyle = .overlay
         scrollView.automaticallyAdjustsContentInsets = false
-        scrollView.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: 52, right: 0)
+        scrollView.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: bottomInset, right: 0)
+        scrollView.contentView.postsBoundsChangedNotifications = true
+        context.coordinator.observeScroll(of: scrollView.contentView)
 
         let textView = NotesTextView(frame: .zero)
         textView.minSize = NSSize(width: 0, height: 0)
@@ -87,6 +91,7 @@ struct NotesTextEditor: NSViewRepresentable {
         context.coordinator.textView = textView
         applyPreferences(to: textView)
         context.coordinator.noteID = noteID
+        textView.activeUndoManager = context.coordinator.undoManager(for: noteID)
         context.coordinator.appliedFontSize = fontSize
         context.coordinator.appliedFontFamily = preferences.fontFamily
         controller.baseFontSize = fontSize
@@ -108,6 +113,10 @@ struct NotesTextEditor: NSViewRepresentable {
         let coordinator = context.coordinator
         coordinator.parent = self
 
+        if abs(scrollView.contentInsets.bottom - bottomInset) > 0.5 {
+            scrollView.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: bottomInset, right: 0)
+        }
+
         textView.insertionPointColor = NSColor(caretColor)
         textView.setAccessibilityLabel(accessibilityLabel)
         textView.baseFontSize = fontSize
@@ -123,13 +132,14 @@ struct NotesTextEditor: NSViewRepresentable {
             coordinator.appliedFontSize = fontSize
             coordinator.appliedFontFamily = preferences.fontFamily
             textView.pendingParagraphStyle = nil
+            textView.activeUndoManager = coordinator.undoManager(for: noteID)
             coordinator.loadContent(into: textView)
             controller.restyleFonts()
-            textView.undoManager?.removeAllActions()
             textView.setSelectedRange(NSRange(location: 0, length: 0))
             textView.scrollToBeginningOfDocument(nil)
             textView.window?.makeFirstResponder(textView)
             controller.selectionDidChange()
+            onScrollOffsetChange?(0)
         } else if coordinator.appliedFontSize != fontSize
             || coordinator.appliedFontFamily != preferences.fontFamily {
             coordinator.appliedFontSize = fontSize
@@ -160,7 +170,43 @@ struct NotesTextEditor: NSViewRepresentable {
         weak var textView: NSTextView?
 
         private var archiveTask: Task<Void, Never>?
+        private var undoManagers: [Note.ID: UndoManager] = [:]
+        private var undoManagerOrder: [Note.ID] = []
+        private let maxUndoManagers = 10
         nonisolated(unsafe) private var terminationObserver: NSObjectProtocol?
+        nonisolated(unsafe) private var scrollObserver: NSObjectProtocol?
+
+        func undoManager(for id: Note.ID) -> UndoManager {
+            if let existing = undoManagers[id] {
+                undoManagerOrder.removeAll { $0 == id }
+                undoManagerOrder.append(id)
+                return existing
+            }
+            let manager = UndoManager()
+            undoManagers[id] = manager
+            undoManagerOrder.append(id)
+            while undoManagerOrder.count > maxUndoManagers {
+                let evicted = undoManagerOrder.removeFirst()
+                undoManagers.removeValue(forKey: evicted)
+            }
+            return manager
+        }
+
+        func observeScroll(of clipView: NSClipView) {
+            if let scrollObserver {
+                NotificationCenter.default.removeObserver(scrollObserver)
+            }
+            scrollObserver = NotificationCenter.default.addObserver(
+                forName: NSView.boundsDidChangeNotification,
+                object: clipView,
+                queue: .main
+            ) { [weak self, weak clipView] _ in
+                MainActor.assumeIsolated {
+                    guard let self, let clipView else { return }
+                    self.parent.onScrollOffsetChange?(max(0, clipView.bounds.origin.y))
+                }
+            }
+        }
 
         init(_ parent: NotesTextEditor) {
             self.parent = parent
@@ -181,6 +227,9 @@ struct NotesTextEditor: NSViewRepresentable {
             archiveTask?.cancel()
             if let terminationObserver {
                 NotificationCenter.default.removeObserver(terminationObserver)
+            }
+            if let scrollObserver {
+                NotificationCenter.default.removeObserver(scrollObserver)
             }
         }
 
@@ -241,6 +290,12 @@ struct NotesTextEditor: NSViewRepresentable {
         }
 
         func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
+            // Require ⌘+click to open links so plain clicks place the caret inside link text for editing.
+            let isCommandClick = NSApp.currentEvent?.modifierFlags.contains(.command) ?? false
+            guard isCommandClick else {
+                textView.setSelectedRange(NSRange(location: charIndex, length: 0))
+                return true
+            }
             let url: URL?
             switch link {
             case let value as URL:
@@ -292,10 +347,15 @@ struct NotesTextEditor: NSViewRepresentable {
 final class NotesTextView: NSTextView {
     var onCancel: (() -> Bool)?
     weak var richTextController: RichTextController?
+    var activeUndoManager: UndoManager?
     var baseFontSize: CGFloat = 16
     var fontFamily: EditorFontFamily = .system
     /// Paragraph style chosen for an empty note, applied once text is typed.
     var pendingParagraphStyle: NSParagraphStyle?
+
+    override var undoManager: UndoManager? {
+        activeUndoManager ?? super.undoManager
+    }
 
     override func cancelOperation(_ sender: Any?) {
         if onCancel?() == true { return }
@@ -899,9 +959,11 @@ final class NotesTextView: NSTextView {
             fontSize: baseFontSize,
             family: fontFamily
         )
-        guard original.string == sanitized.string, !original.isEqual(to: sanitized) else {
+        guard !original.isEqual(to: sanitized) else {
             return
         }
         storage.replaceCharacters(in: range, with: sanitized)
+        let caret = min(range.location + sanitized.length, storage.length)
+        setSelectedRange(NSRange(location: caret, length: 0))
     }
 }

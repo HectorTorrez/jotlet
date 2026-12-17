@@ -6,6 +6,7 @@ struct MeetingsSettingsView: View {
     @AppStorage(MeetingSettings.captureSystemAudioKey) private var captureSystemAudio = MeetingSettings.captureSystemAudioDefault
     @AppStorage(MeetingSettings.localeIdentifierKey) private var meetingLocale = ""
     @AppStorage(MeetingSettings.includeTranscriptKey) private var includeTranscript = MeetingSettings.includeTranscriptDefault
+    @AppStorage(MeetingSettings.autoSummarizeKey) private var autoSummarize = MeetingSettings.autoSummarizeDefault
 
     var body: some View {
         Form {
@@ -34,7 +35,12 @@ struct MeetingsSettingsView: View {
             }
 
             Section {
+                Toggle("Auto-summarize with local AI CLI after stopping", isOn: $autoSummarize)
                 Toggle("Append raw transcript below summary", isOn: $includeTranscript)
+                    .disabled(!autoSummarize)
+                Text("When turned off, Jotlet saves only your local on-device transcript and manual notes — zero cloud AI requests.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
                 HStack {
                     Text("Manage Microphone, Speech & Audio permissions")
                         .font(.system(size: 12))

@@ -34,6 +34,7 @@ final class AIService {
     private(set) var isDetecting = false
     private(set) var busyAuthProvider: AIProviderKind?
     private(set) var state: State = .idle
+    private(set) var streamingOutput = ""
 
     @ObservationIgnored private let runner: any CLIProcessRunning
     @ObservationIgnored private let defaults: UserDefaults
@@ -267,6 +268,7 @@ final class AIService {
     func cancel() {
         activeTask?.cancel()
         activeTask = nil
+        streamingOutput = ""
         if case .running = state {
             state = .idle
         }
@@ -275,6 +277,7 @@ final class AIService {
     func reset() {
         activeTask?.cancel()
         activeTask = nil
+        streamingOutput = ""
         state = .idle
     }
 
@@ -314,6 +317,7 @@ final class AIService {
         }
 
         activeTask?.cancel()
+        streamingOutput = ""
         state = .running(label: label, provider: provider, startedAt: Date())
 
         let model = AISettings.model(for: provider, defaults: defaults)
@@ -332,10 +336,20 @@ final class AIService {
 
         activeTask = Task { [weak self] in
             do {
-                let output = try await runner.run(invocation, timeout: .seconds(180))
+                let output = try await runner.run(
+                    invocation,
+                    timeout: .seconds(180),
+                    onStdoutChunk: { [weak self] chunk in
+                        Task { @MainActor [weak self] in
+                            guard let self, self.isRunning else { return }
+                            self.streamingOutput += chunk
+                        }
+                    }
+                )
                 guard !Task.isCancelled else { return }
 
                 let cleaned = CLIProvider.cleanMarkdownOutput(output.preferredOutput)
+                self?.streamingOutput = ""
                 guard !cleaned.isEmpty else {
                     self?.state = .error(
                         CLIProcessError.emptyOutput.errorDescription
@@ -354,11 +368,14 @@ final class AIService {
                     )
                 )
             } catch is CancellationError {
+                self?.streamingOutput = ""
                 self?.state = .idle
             } catch CLIProcessError.cancelled {
+                self?.streamingOutput = ""
                 self?.state = .idle
             } catch {
                 guard !Task.isCancelled else { return }
+                self?.streamingOutput = ""
                 self?.state = .error(CLIProvider.friendlyErrorMessage(for: error, provider: provider))
             }
         }

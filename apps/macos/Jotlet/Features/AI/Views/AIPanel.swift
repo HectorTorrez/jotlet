@@ -276,8 +276,9 @@ struct AIPanel: View {
                 .padding(.horizontal, 4)
                 .padding(.vertical, 1)
                 .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color.primary.opacity(0.07)))
+                .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
             Text(label)
-                .font(.system(size: 10.5))
+                .font(.system(size: 11))
                 .foregroundStyle(.tertiary)
         }
     }
@@ -341,32 +342,46 @@ struct AIPanel: View {
     // MARK: - Running
 
     private func runningView(label: String, provider: AIProviderKind, startedAt: Date) -> some View {
-        VStack(spacing: 14) {
-            ProgressView()
-                .controlSize(.regular)
+        VStack(spacing: 12) {
+            HStack(spacing: 10) {
+                ProgressView()
+                    .controlSize(.small)
 
-            VStack(spacing: 4) {
-                Text(label)
-                    .font(.system(size: 13, weight: .semibold))
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(label)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .lineLimit(1)
 
-                TimelineView(.periodic(from: startedAt, by: 1)) { context in
-                    let seconds = max(0, Int(context.date.timeIntervalSince(startedAt)))
-                    Text("Running with \(provider.displayName) · \(seconds)s")
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .contentTransition(.numericText())
+                    TimelineView(.periodic(from: startedAt, by: 1)) { context in
+                        let seconds = max(0, Int(context.date.timeIntervalSince(startedAt)))
+                        Text("Running with \(provider.displayName) · \(seconds)s")
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .contentTransition(.numericText())
+                    }
                 }
+
+                Spacer(minLength: 4)
+
+                Button("Cancel") {
+                    service.cancel()
+                }
+                .controlSize(.small)
             }
 
-            Button("Cancel") {
-                service.cancel()
+            if !service.streamingOutput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Divider()
+                ScrollView {
+                    Text(service.streamingOutput)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 160)
             }
-            .controlSize(.small)
         }
-        .frame(maxWidth: .infinity, minHeight: 210)
-        .padding(24)
+        .frame(maxWidth: .infinity, minHeight: service.streamingOutput.isEmpty ? 120 : 220)
+        .padding(16)
     }
 
     // MARK: - Result
@@ -453,6 +468,7 @@ struct AIPanel: View {
                 .buttonStyle(.borderedProminent)
                 .tint(prominentTint)
                 .controlSize(.small)
+                .keyboardShortcut(.defaultAction)
 
                 Menu {
                     Button("New Note") { apply(result, mode: .newNote) }
@@ -494,10 +510,12 @@ struct AIPanel: View {
     }
 
     private func renderedMarkdown(_ source: String) -> AttributedString {
-        let options = AttributedString.MarkdownParsingOptions(
-            interpretedSyntax: .inlineOnlyPreservingWhitespace
+        let nsAttributed = MarkdownImporter.attributedString(
+            from: source,
+            fontSize: 12.5,
+            family: .system
         )
-        return (try? AttributedString(markdown: source, options: options)) ?? AttributedString(source)
+        return (try? AttributedString(nsAttributed, including: \.appKit)) ?? AttributedString(source)
     }
 
     private func primaryTitle(for result: AIResult) -> String {

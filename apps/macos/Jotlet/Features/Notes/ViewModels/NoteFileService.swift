@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 enum NoteFileError: LocalizedError {
     case noNotes
     case unreadableFile(String)
+    case fileTooLarge(String)
 
     var errorDescription: String? {
         switch self {
@@ -11,6 +12,8 @@ enum NoteFileError: LocalizedError {
             String(localized: "There are no notes to export or import.")
         case .unreadableFile(let name):
             String(localized: "“\(name)” could not be read as a note.")
+        case .fileTooLarge(let name):
+            String(localized: "“\(name)” is larger than the 10 MB import limit.")
         }
     }
 }
@@ -18,6 +21,7 @@ enum NoteFileError: LocalizedError {
 /// Pure file conversion/export/import used by the menu commands and tests.
 @MainActor
 enum NoteFileService {
+    private static let maxImportFileSize = 10 * 1024 * 1024
     static func export(note: Note, to url: URL) throws {
         switch url.pathExtension.lowercased() {
         case "rtf":
@@ -78,6 +82,11 @@ enum NoteFileService {
         var notes: [Note] = []
 
         for (index, url) in urls.enumerated() {
+            if let values = try? url.resourceValues(forKeys: [.fileSizeKey]),
+               let fileSize = values.fileSize,
+               fileSize > maxImportFileSize {
+                throw NoteFileError.fileTooLarge(url.lastPathComponent)
+            }
             let extensionName = url.pathExtension.lowercased()
             let attributed: NSAttributedString
 

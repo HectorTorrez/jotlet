@@ -16,16 +16,26 @@ struct NotesView: View {
         self.meetingService = meetingService ?? MeetingService(aiService: resolvedAI)
     }
 
+    private enum ToastFeedback: Equatable {
+        case message(String, icon: String)
+        case trashedNote
+    }
+
     @State private var panel: NotesPanel?
     @State private var notesListedAt = Date()
-    @State private var showsCopyConfirmation = false
-    @State private var copyFeedbackTask: Task<Void, Never>?
+    @State private var toast: ToastFeedback?
+    @State private var toastTask: Task<Void, Never>?
     @State private var isHovering = false
     @State private var isWorkspaceHovering = false
     @State private var isFormatBarPinned = false
     @State private var isFormatBarDismissedForSelection = false
     @State private var titleBarHeight: CGFloat = 40
+    @State private var footerHeight: CGFloat = 52
+    @State private var scrollOffset: CGFloat = 0
+    @State private var cachedWordCount = 0
     @State private var formatController = RichTextController()
+    @AppStorage("hasSeenAIReadyHint") private var hasSeenAIReadyHint = false
+    @State private var aiReadyHintProvider: AIProviderKind?
     @AppStorage("fontSize") private var fontSize: Double = 16
     @AppStorage("backgroundOpacity") private var backgroundOpacity: Double = 0.75
     @AppStorage("alwaysOnTop") private var alwaysOnTop = true
@@ -92,6 +102,7 @@ struct NotesView: View {
                 preferences: editorPreferences,
                 accessibilityLabel: editorAccessibilityLabel,
                 caretColor: accent,
+                bottomInset: max(52, footerHeight + 12),
                 controller: formatController,
                 onTextChange: { noteID, text in
                     store.updateText(for: noteID, content: text)
@@ -99,7 +110,8 @@ struct NotesView: View {
                 onRichTextChange: { noteID, text, data in
                     store.updateRichText(for: noteID, content: text, richTextData: data)
                 },
-                onEscape: dismissFormatBarIfNeeded
+                onEscape: dismissFormatBarIfNeeded,
+                onScrollOffsetChange: { scrollOffset = $0 }
             )
             .overlay(alignment: .topLeading) { placeholder }
             .overlay(alignment: .bottom) { footer }
@@ -107,6 +119,14 @@ struct NotesView: View {
 
             header
                 .frame(height: titleBarHeight)
+                .overlay(alignment: .bottom) {
+                    if scrollOffset > 4 {
+                        Rectangle()
+                            .fill(Color.primary.opacity(0.08))
+                            .frame(height: 0.5)
+                            .transition(.opacity)
+                    }
+                }
         }
         .ignoresSafeArea()
         .frame(minWidth: 400, minHeight: 200)
@@ -135,7 +155,19 @@ struct NotesView: View {
         .focusedSceneValue(\.richTextController, formatController)
         .environment(\.themeAccent, accent)
         .task {
+            cachedWordCount = note.content.split(whereSeparator: \.isWhitespace).count
             await aiService.detectProviders()
+            if !hasSeenAIReadyHint, let active = aiService.activeProvider {
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
+                    aiReadyHintProvider = active
+                }
+            }
+        }
+        .onChange(of: note.content) { _, newContent in
+            cachedWordCount = newContent.split(whereSeparator: \.isWhitespace).count
+        }
+        .onChange(of: note.id) {
+            cachedWordCount = note.content.split(whereSeparator: \.isWhitespace).count
         }
     }
 
@@ -143,12 +175,15 @@ struct NotesView: View {
         HStack(spacing: 8) {
             workspaceSwitcher
 
-            Text(note.title)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .allowsHitTesting(false)
+            if scrollOffset > 28 && !showsControls {
+                Text(note.title)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
 
             Spacer(minLength: 8)
 
@@ -172,10 +207,10 @@ struct NotesView: View {
                 }
             }
 
-            if showsControls {
-                actionBar
-                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
-            }
+            actionBar
+                .opacity(showsControls ? 1 : 0)
+                .scaleEffect(showsControls ? 1 : 0.96, anchor: .trailing)
+                .allowsHitTesting(showsControls)
         }
         .padding(.leading, Self.trafficLightsWidth)
         .padding(.trailing, 10)
@@ -318,6 +353,11 @@ struct NotesView: View {
 
     private var footer: some View {
         VStack(spacing: 8) {
+            if let provider = aiReadyHintProvider, !showsMeetingBanner {
+                aiReadyHintPill(provider: provider)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+
             if showsMeetingBanner {
                 MeetingBannerView(
                     meetingService: meetingService,
@@ -340,8 +380,8 @@ struct NotesView: View {
                         )
                         .transition(.opacity.combined(with: .scale(scale: 0.96)))
                     } else {
-                        if showsControls || showsCopyConfirmation {
-                            wordCount
+                        if showsControls || toast != nil {
+                            statusPill
                                 .transition(.opacity)
                         }
 
@@ -359,26 +399,90 @@ struct NotesView: View {
         }
         .padding(.horizontal, 12)
         .padding(.bottom, 12)
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.height
+        } action: { newHeight in
+            footerHeight = newHeight
+        }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: showsMeetingBanner)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: toast)
     }
 
-    private var wordCount: some View {
+    private func aiReadyHintPill(provider: AIProviderKind) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(accent)
+
+            Text("\(provider.displayName) ready — press ⌘J anytime")
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(.primary)
+
+            Button {
+                hasSeenAIReadyHint = true
+                aiReadyHintProvider = nil
+                panel = .ai
+            } label: {
+                Text("Try ⌘J")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(accent)
+            }
+            .buttonStyle(PointerButtonStyle())
+
+            Button {
+                hasSeenAIReadyHint = true
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+                    aiReadyHintProvider = nil
+                }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(PointerButtonStyle())
+            .accessibilityLabel("Dismiss hint")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .glassSurface(in: Capsule())
+    }
+
+    private var statusPill: some View {
         HStack(spacing: 6) {
-            if showsCopyConfirmation {
-                Image(systemName: "checkmark.circle.fill")
+            switch toast {
+            case .message(let text, let icon):
+                Image(systemName: icon)
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(accent)
                     .transition(.scale.combined(with: .opacity))
+                Text(text)
+            case .trashedNote:
+                Image(systemName: "trash.fill")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                Text("Moved to Trash")
+                Text("·")
+                    .foregroundStyle(.tertiary)
+                Button("Undo") {
+                    toastTask?.cancel()
+                    toast = nil
+                    store.restoreLastDeleted()
+                    AccessibilityAnnouncement.post("Note restored")
+                }
+                .buttonStyle(PointerButtonStyle())
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(accent)
+            case nil:
+                Text(wordCountLabel)
+                    .contentTransition(.numericText())
             }
-            Text(showsCopyConfirmation ? "Copied" : wordCountLabel)
-                .contentTransition(.numericText())
         }
         .font(.system(size: 12, weight: .medium))
         .foregroundStyle(.secondary)
         .padding(.horizontal, 12)
         .frame(height: 28)
         .glassSurface(in: Capsule())
-        .allowsHitTesting(false)
+        .allowsHitTesting(toast == .trashedNote)
     }
 
     private var textOptionsButton: some View {
@@ -418,13 +522,29 @@ struct NotesView: View {
     }
 
     private var wordCountLabel: String {
-        let count = note.content.split(whereSeparator: \.isWhitespace).count
-        return LocalizedCount.words(count)
+        LocalizedCount.words(cachedWordCount)
     }
 
     private func showNotes() {
         notesListedAt = Date()
         panel = .notes
+    }
+
+    private func openPanel(_ target: NotesPanel, hadOpenPanel: Bool) {
+        if hadOpenPanel {
+            Task {
+                try? await Task.sleep(for: .milliseconds(140))
+                if target == .notes {
+                    showNotes()
+                } else {
+                    panel = target
+                }
+            }
+        } else if target == .notes {
+            showNotes()
+        } else {
+            panel = target
+        }
     }
 
     private func isPresented(_ target: NotesPanel) -> Binding<Bool> {
@@ -437,47 +557,38 @@ struct NotesView: View {
     }
 
     private func perform(_ action: NoteAction) {
+        let hadOpenPanel = panel != nil
         panel = nil
         switch action {
         case .aiAssistant:
-            Task {
-                try? await Task.sleep(for: .milliseconds(150))
-                panel = .ai
-            }
+            hasSeenAIReadyHint = true
+            aiReadyHintProvider = nil
+            openPanel(.ai, hadOpenPanel: hadOpenPanel)
         case .toggleMeeting:
             toggleMeeting()
         case .newNote:
             store.createNote()
         case .duplicateNote:
             store.duplicateSelectedNote()
-            AccessibilityAnnouncement.post("Note duplicated")
+            showToast(.message(String(localized: "Duplicated"), icon: "doc.on.doc.fill"), announcement: "Note duplicated")
         case .switchWorkspace:
-            Task {
-                try? await Task.sleep(for: .milliseconds(150))
-                panel = .workspaces
-            }
+            openPanel(.workspaces, hadOpenPanel: hadOpenPanel)
         case .browseNotes:
-            Task {
-                try? await Task.sleep(for: .milliseconds(150))
-                showNotes()
-            }
+            openPanel(.notes, hadOpenPanel: hadOpenPanel)
         case .copyNote:
             note.copyToPasteboard()
             confirmCopy("Note copied")
         case .copyAsMarkdown:
             note.copyMarkdownToPasteboard()
-            confirmCopy("Note copied as Markdown")
+            showToast(.message(String(localized: "Copied Markdown"), icon: "checkmark.circle.fill"), announcement: "Note copied as Markdown")
         case .deleteNote:
             store.deleteNote(note.id)
-            AccessibilityAnnouncement.post("Note moved to trash")
+            showToast(.trashedNote, announcement: "Note moved to trash", duration: 4.0)
         case .restoreLastDeleted:
             store.restoreLastDeleted()
-            AccessibilityAnnouncement.post("Note restored")
+            showToast(.message(String(localized: "Restored"), icon: "arrow.uturn.backward.circle.fill"), announcement: "Note restored")
         case .trash:
-            Task {
-                try? await Task.sleep(for: .milliseconds(150))
-                panel = .trash
-            }
+            openPanel(.trash, hadOpenPanel: hadOpenPanel)
         }
     }
 
@@ -527,16 +638,24 @@ struct NotesView: View {
     }
 
     private func confirmCopy(_ announcement: String) {
+        showToast(.message(String(localized: "Copied"), icon: "checkmark.circle.fill"), announcement: announcement)
+    }
+
+    private func showToast(
+        _ feedback: ToastFeedback,
+        announcement: String,
+        duration: TimeInterval = 1.4
+    ) {
         AccessibilityAnnouncement.post(announcement)
-        copyFeedbackTask?.cancel()
+        toastTask?.cancel()
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) {
-            showsCopyConfirmation = true
+            toast = feedback
         }
-        copyFeedbackTask = Task {
-            try? await Task.sleep(for: .seconds(1.2))
+        toastTask = Task {
+            try? await Task.sleep(for: .seconds(duration))
             guard !Task.isCancelled else { return }
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
-                showsCopyConfirmation = false
+                toast = nil
             }
         }
     }

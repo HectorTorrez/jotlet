@@ -11,6 +11,15 @@ final class MeetingDetector {
         let appName: String
     }
 
+    static let excludedDictationBundleIDs: Set<String> = [
+        "com.superduper.superwhisper",
+        "com.electron.wispr-flow",
+        "com.wispr.flow",
+        "com.apple.VoiceMemos",
+        "com.goodsnooze.MacWhisper",
+        "com.apple.QuickTimePlayerX"
+    ]
+
     static let knownMeetingBundleIDs: [String: String] = [
         "us.zoom.xos": "Zoom",
         "com.microsoft.teams2": "Microsoft Teams",
@@ -109,6 +118,10 @@ final class MeetingDetector {
         guard !dismissedForCurrentMicSession else { return }
 
         let frontmost = NSWorkspace.shared.frontmostApplication
+        if let frontmostID = frontmost?.bundleIdentifier,
+           Self.excludedDictationBundleIDs.contains(frontmostID) {
+            return
+        }
         let runningIDs = Set(
             NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier)
         )

@@ -208,4 +208,57 @@ struct MeetingServiceTests {
         #expect(store.notes.count == 2)
         #expect(store.selectedNote.content.contains("Important client requirement."))
     }
+
+    @Test
+    func skipsCloudAIWhenAutoSummarizeIsDisabled() async throws {
+        let defaults = makeDefaults()
+        defaults.set(false, forKey: MeetingSettings.autoSummarizeKey)
+
+        let aiService = AIService(defaults: defaults)
+        aiService.setDetectedStatuses([
+            .claude: .available(path: "/fake/claude"),
+            .codex: .notInstalled,
+            .gemini: .notInstalled
+        ])
+
+        let transcript = MeetingTranscript(segments: [
+            TranscriptSegment(timestamp: 4, speaker: .you, text: "Strictly offline discussion.")
+        ])
+        let transcriber = MockTranscriber(transcript: transcript)
+        let runner = MockRunner { _ in
+            Issue.record("AI runner should not be called when autoSummarize is disabled")
+            return CLIProcessResult(stdout: "", stderr: "", exitCode: 0, outputFileText: nil)
+        }
+
+        let meetingService = MeetingService(
+            aiService: aiService,
+            transcriber: transcriber,
+            runner: runner,
+            defaults: defaults
+        )
+        let store = NotesStore()
+
+        meetingService.startMeeting()
+        for _ in 0..<50 {
+            if meetingService.isRecording { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+
+        meetingService.stopAndSummarize(
+            userNotes: "Local notes",
+            store: store,
+            fontSize: 16,
+            fontFamily: .system
+        )
+
+        for _ in 0..<100 {
+            if meetingService.state == .idle { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+
+        #expect(meetingService.state == .idle)
+        #expect(store.notes.count == 2)
+        #expect(store.selectedNote.content.contains("Strictly offline discussion."))
+        #expect(store.selectedNote.content.contains("Local notes"))
+    }
 }

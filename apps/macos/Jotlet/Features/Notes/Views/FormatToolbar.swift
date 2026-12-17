@@ -155,7 +155,8 @@ private struct HeadingMenuButton: View {
                             keys: level.shortcutKeys,
                             isActive: controller.heading == level
                         ) {
-                            Text("H").font(.system(size: 13, weight: .semibold, design: .serif))
+                            Text("H\(level.rawValue)")
+                                .font(.system(size: CGFloat(15 - level.rawValue), weight: .bold, design: .serif))
                         }
                     }
                     .buttonStyle(PointerButtonStyle())
@@ -180,7 +181,8 @@ private struct TextStyleMenuButton: View {
     var body: some View {
         Button { shown.toggle() } label: {
             FormatMenuLabel(isActive: isActive, isOpen: shown) {
-                Text("I").font(.system(size: 14, weight: .semibold, design: .serif))
+                Image(systemName: "bold.italic.underline")
+                    .font(.system(size: 12.5, weight: .semibold))
             }
         }
         .buttonStyle(PointerButtonStyle())
@@ -353,6 +355,7 @@ private struct LinkButton: View {
     @Environment(\.themeAccent) private var accent
     @AppStorage(Theme.accentPaletteKey) private var accentPalette: AccentPalette = Theme.defaultAccentPalette
     @State private var shown = false
+    @State private var isHovering = false
     @State private var url = ""
     @FocusState private var isURLFocused: Bool
 
@@ -365,9 +368,18 @@ private struct LinkButton: View {
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(linkColor)
                 .frame(width: 30, height: 26)
+                .background {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(
+                            controller.link != nil
+                                ? accent.opacity(0.18)
+                                : (isHovering && controller.hasSelection ? Color.primary.opacity(0.08) : .clear)
+                        )
+                }
                 .contentShape(Rectangle())
         }
         .buttonStyle(PointerButtonStyle())
+        .onHover { isHovering = $0 }
         .disabled(!controller.hasSelection)
         .popover(isPresented: $shown, arrowEdge: .top) {
             VStack(alignment: .leading, spacing: 10) {
@@ -460,13 +472,9 @@ private struct FormatOverflowMenu: View {
                 }
             }
 
-            Toggle(
-                "Toggle Checklist",
-                isOn: Binding(
-                    get: { controller.isChecklist },
-                    set: { _ in controller.toggleChecklist() }
-                )
-            )
+            Button("Toggle Checklist", systemImage: "checklist") {
+                controller.toggleChecklist()
+            }
             .disabled(!controller.isChecklist)
 
             Divider()
