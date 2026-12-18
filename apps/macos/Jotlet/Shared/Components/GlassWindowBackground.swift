@@ -5,7 +5,7 @@ import SwiftUI
 /// `tintOpacity` runs from 0 (all glass) to 1 (solid gray).
 struct GlassWindowBackground: NSViewRepresentable {
     var tintOpacity: Double
-    var cornerRadius: CGFloat = 16
+    var cornerRadius: CGFloat = 20
 
     func makeNSView(context: Context) -> GlassHostView {
         let host = GlassHostView()
@@ -56,8 +56,8 @@ final class GlassHostView: NSView {
 final class TintView: NSView {
     private static let gray = NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            ? NSColor(white: 0.14, alpha: 1)
-            : NSColor(white: 0.93, alpha: 1)
+            ? NSColor(red: 0.085, green: 0.088, blue: 0.098, alpha: 1)
+            : NSColor(white: 0.94, alpha: 1)
     }
 
     var opacity: Double = 0 {

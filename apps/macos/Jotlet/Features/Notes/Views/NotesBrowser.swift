@@ -132,15 +132,13 @@ struct NotesBrowser: View {
 
                             if result.workspaceID == store.selectedWorkspaceID,
                                result.note.id == store.selectedID {
-                                Text("Current")
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(accent)
-                                    .padding(.horizontal, 5)
-                                    .padding(.vertical, 1)
-                                    .background {
-                                        Capsule(style: .continuous)
-                                            .fill(accent.opacity(0.16))
-                                    }
+                                HStack(spacing: 5) {
+                                    Circle()
+                                        .fill(accent)
+                                        .frame(width: 5, height: 5)
+                                    Text("Current")
+                                        .foregroundStyle(.secondary)
+                                }
                             } else {
                                 Text(OpenedWhen.label(for: result.note.modifiedAt, now: listedAt))
                                     .foregroundStyle(.secondary)
@@ -188,7 +186,7 @@ struct NotesBrowser: View {
                         RowActionButton(
                             systemImage: result.note.isPinned ? "pin.fill" : "pin",
                             help: result.note.isPinned ? "Unpin" : "Pin",
-                            tint: result.note.isPinned ? .orange : .secondary
+                            tint: result.note.isPinned ? accent : .secondary
                         ) {
                             store.togglePin(result.note.id)
                         }

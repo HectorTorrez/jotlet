@@ -97,7 +97,7 @@ private struct AppearanceSettingsView: View {
     @AppStorage("fontSize") private var fontSize: Double = 16
     @AppStorage("backgroundOpacity") private var backgroundOpacity: Double = 0.75
     @AppStorage("alwaysOnTop") private var alwaysOnTop = true
-    @AppStorage(EditorSettings.fontFamilyKey) private var fontFamily: EditorFontFamily = .system
+    @AppStorage(EditorSettings.fontFamilyKey) private var fontFamily: EditorFontFamily = .inter
     @AppStorage(GlobalHotKeyPreset.storageKey)
     private var hotKeyPreset: GlobalHotKeyPreset = .controlOptionB
     @State private var launchesAtLogin = LaunchAtLogin.isEnabled

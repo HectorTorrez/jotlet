@@ -6,7 +6,7 @@ enum MarkdownImporter {
     static func attributedString(
         from markdown: String,
         fontSize: CGFloat = 16,
-        family: EditorFontFamily = .system
+        family: EditorFontFamily = .inter
     ) -> NSAttributedString {
         let normalized = markdown
             .replacingOccurrences(of: "\r\n", with: "\n")

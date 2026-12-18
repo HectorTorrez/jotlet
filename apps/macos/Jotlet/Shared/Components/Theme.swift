@@ -2,6 +2,7 @@ import SwiftUI
 
 /// The colors Jotlet can paint its active and selected states with.
 enum AccentPalette: String, CaseIterable, Identifiable {
+    case coral
     case amber
     case graphite
     case blue
@@ -17,6 +18,7 @@ enum AccentPalette: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
+        case .coral: String(localized: "Coral")
         case .amber: String(localized: "Amber")
         case .graphite: String(localized: "Graphite")
         case .blue: String(localized: "Blue")
@@ -32,6 +34,7 @@ enum AccentPalette: String, CaseIterable, Identifiable {
 
     var color: Color {
         switch self {
+        case .coral: Color(red: 1.0, green: 0.388, blue: 0.388)
         case .amber: Color(red: 0.96, green: 0.62, blue: 0.04)
         case .graphite: .gray
         case .blue: .blue
@@ -48,6 +51,7 @@ enum AccentPalette: String, CaseIterable, Identifiable {
     /// Higher-contrast tint for `.borderedProminent` buttons where `.gray` looks washed out.
     var prominentTint: Color {
         switch self {
+        case .coral: Color(red: 0.78, green: 0.16, blue: 0.20)
         case .amber: Color(red: 0.85, green: 0.50, blue: 0.02)
         case .graphite: Color(red: 0.34, green: 0.36, blue: 0.42)
         default: color
@@ -59,7 +63,7 @@ enum AccentPalette: String, CaseIterable, Identifiable {
 enum Theme {
     /// UserDefaults key and default for the selectable accent palette.
     static let accentPaletteKey = "accentPalette"
-    static let defaultAccentPalette: AccentPalette = .amber
+    static let defaultAccentPalette: AccentPalette = .coral
 
     enum Radius {
         static let xs: CGFloat = 4
@@ -98,19 +102,18 @@ enum Theme {
     }
 }
 
-/// A small uppercase section label that sits above a list or form group.
+/// A quiet Title Case section label that sits above a list or form group.
 struct SectionCaption: View {
     let text: String
 
     var body: some View {
-        Text(text.uppercased())
-            .font(.system(size: 10, weight: .semibold))
-            .tracking(0.7)
+        Text(text)
+            .font(BundledFonts.swiftUIInter(size: 11.5, weight: .medium))
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 14)
             .padding(.top, 9)
-            .padding(.bottom, 3)
+            .padding(.bottom, 4)
             .accessibilityHidden(true)
     }
 }

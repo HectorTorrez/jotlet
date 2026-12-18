@@ -67,7 +67,7 @@ struct RichTextTests {
         let heading = try #require(storage.attribute(.font, at: 5, effectiveRange: nil) as? NSFont)
 
         #expect(body.pointSize == 21)
-        #expect(heading.pointSize == 36)
+        #expect(heading.pointSize == HeadingLevel.heading1.size(base: 21))
     }
 
     @Test

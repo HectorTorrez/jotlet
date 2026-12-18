@@ -6,7 +6,7 @@ struct AccentSwatches: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 7) {
             ForEach(AccentPalette.allCases) { palette in
                 let isSelected = selection == palette
                 Button {
@@ -16,12 +16,12 @@ struct AccentSwatches: View {
                         Circle()
                             .fill(palette.color)
                         Circle()
-                            .strokeBorder(Color.primary.opacity(0.6), lineWidth: 2)
+                            .strokeBorder(Color.primary.opacity(0.65), lineWidth: 1.75)
                             .opacity(isSelected ? 1 : 0)
                             .scaleEffect(isSelected || reduceMotion ? 1 : 0.92)
                             .animation(Theme.Motion.chrome(reduceMotion: reduceMotion), value: isSelected)
                     }
-                    .frame(width: 18, height: 18)
+                    .frame(width: 16, height: 16)
                     .overlay {
                         Circle()
                             .strokeBorder(Color.primary.opacity(0.15), lineWidth: 0.5)

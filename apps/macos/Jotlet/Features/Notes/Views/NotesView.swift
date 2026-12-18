@@ -46,11 +46,11 @@ struct NotesView: View {
     @State private var formatController = RichTextController()
     @AppStorage("hasSeenAIReadyHint") private var hasSeenAIReadyHint = false
     @State private var aiReadyHintProvider: AIProviderKind?
-    @AppStorage("fontSize") private var fontSize: Double = 16
+    @AppStorage("fontSize") private var fontSize: Double = 14
     @AppStorage("backgroundOpacity") private var backgroundOpacity: Double = 0.75
     @AppStorage("alwaysOnTop") private var alwaysOnTop = true
     @AppStorage(Theme.accentPaletteKey) private var accentPalette: AccentPalette = Theme.defaultAccentPalette
-    @AppStorage(EditorSettings.fontFamilyKey) private var fontFamily: EditorFontFamily = .system
+    @AppStorage(EditorSettings.fontFamilyKey) private var fontFamily: EditorFontFamily = .inter
     @AppStorage(EditorSettings.spellCheckingKey)
     private var checksSpelling = EditorSettings.checksSpellingDefault
     @AppStorage(EditorSettings.spellingCorrectionKey)
@@ -242,7 +242,7 @@ struct NotesView: View {
 
             if showsScrolledTitle {
                 Text(note.title)
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(BundledFonts.swiftUIInter(size: 12.5, weight: .medium))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -369,7 +369,14 @@ struct NotesView: View {
                     )
                 }
 
-                ChromeButton(systemImage: "list.bullet.rectangle.portrait", help: "Browse Notes (⌘P)") {
+                ChromeButton(systemImage: "command", help: "Actions (⌘K)") {
+                    panel = .actions
+                }
+                .popover(isPresented: isPresented(.actions), arrowEdge: .bottom) {
+                    ActionPanel(store: store, perform: perform)
+                }
+
+                ChromeButton(systemImage: "rectangle.stack", help: "Browse Notes (⌘P)") {
                     showNotes()
                 }
                 .popover(isPresented: isPresented(.notes), arrowEdge: .bottom) {
@@ -397,14 +404,7 @@ struct NotesView: View {
                         }
                 }
 
-                ChromeButton(systemImage: "command", help: "Actions (⌘K)") {
-                    panel = .actions
-                }
-                .popover(isPresented: isPresented(.actions), arrowEdge: .bottom) {
-                    ActionPanel(store: store, perform: perform)
-                }
-
-                ChromeButton(systemImage: "square.and.pencil", help: "New Note (⌘N)") {
+                ChromeButton(systemImage: "plus", help: "New Note (⌘N)") {
                     perform(.newNote)
                 }
             }
@@ -429,6 +429,7 @@ struct NotesView: View {
 
     private var placeholderFont: Font {
         switch fontFamily {
+        case .inter: BundledFonts.swiftUIInter(size: fontSize)
         case .system: .system(size: fontSize)
         case .serif: .system(size: fontSize, design: .serif)
         case .rounded: .system(size: fontSize, design: .rounded)
@@ -468,9 +469,9 @@ struct NotesView: View {
                             .opacity(toast != nil || aiReadyHintProvider != nil ? 1 : chromeOpacity)
                             .transition(.opacity)
 
-                        HStack(spacing: 6) {
-                            Spacer()
+                        HStack(spacing: 8) {
                             appearanceButton
+                            Spacer()
                             textOptionsButton
                         }
                         .opacity(chromeOpacity)
@@ -601,9 +602,9 @@ struct NotesView: View {
         Button {
             showsAppearancePopover.toggle()
         } label: {
-            Image(systemName: "paintpalette")
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(showsAppearancePopover ? accent : .primary)
+            Image(systemName: "slider.horizontal.3")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(showsAppearancePopover ? accent : .secondary)
                 .frame(width: 30, height: 30)
                 .glassSurface(in: Circle(), interactive: true)
         }
@@ -620,9 +621,9 @@ struct NotesView: View {
             isFormatBarPinned = true
             isFormatBarDismissedForSelection = false
         } label: {
-            Image(systemName: "textformat")
-                .font(.system(size: 12.5, weight: .semibold))
-                .foregroundStyle(.primary)
+            Text("T")
+                .font(.system(size: 13.5, weight: .medium, design: .serif))
+                .foregroundStyle(.secondary)
                 .frame(width: 30, height: 30)
                 .glassSurface(in: Circle(), interactive: true)
         }
@@ -805,21 +806,21 @@ private struct ChromeButton: View {
 
     private var foregroundColor: Color {
         if let activeTint { return activeTint }
-        return isHovering ? accent : .primary
+        return isHovering ? .primary : .secondary
     }
 
     var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: 13, weight: .medium))
+                .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(foregroundColor)
-                .frame(width: 30, height: 24)
+                .frame(width: 28, height: 24)
                 .background {
                     Capsule(style: .continuous)
                         .fill(
                             activeTint != nil
                                 ? activeTint!.opacity(isHovering ? 0.22 : 0.14)
-                                : (isHovering ? accent.opacity(0.18) : .clear)
+                                : (isHovering ? Color.primary.opacity(0.09) : .clear)
                         )
                 }
                 .contentShape(Capsule())

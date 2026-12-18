@@ -29,7 +29,7 @@ struct AppearancePanel: View {
             }
             .padding(16)
         }
-        .frame(width: 280)
+        .frame(width: 292)
     }
 
     private var accentPicker: some View {

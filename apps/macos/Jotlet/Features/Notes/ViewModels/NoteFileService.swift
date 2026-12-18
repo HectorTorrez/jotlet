@@ -77,7 +77,7 @@ enum NoteFileService {
         from urls: [URL],
         now: Date = Date(),
         fontSize: CGFloat = 16,
-        family: EditorFontFamily = .system
+        family: EditorFontFamily = .inter
     ) throws -> [Note] {
         var notes: [Note] = []
 

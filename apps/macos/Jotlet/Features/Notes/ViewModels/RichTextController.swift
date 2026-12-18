@@ -9,7 +9,7 @@ import Observation
 final class RichTextController {
     @ObservationIgnored weak var textView: NSTextView?
     @ObservationIgnored var baseFontSize: CGFloat = 16
-    @ObservationIgnored var fontFamily: EditorFontFamily = .system
+    @ObservationIgnored var fontFamily: EditorFontFamily = .inter
 
     private(set) var hasSelection = false
     private(set) var heading: HeadingLevel?
@@ -286,8 +286,12 @@ final class RichTextController {
                 }
                 if textRange.length > 0 {
                     if checking {
-                        storage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: textRange)
-                        storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: textRange)
+                        storage.removeAttribute(.strikethroughStyle, range: textRange)
+                        storage.addAttribute(
+                            .foregroundColor,
+                            value: NSColor.labelColor.withAlphaComponent(0.62),
+                            range: textRange
+                        )
                     } else {
                         storage.removeAttribute(.strikethroughStyle, range: textRange)
                         storage.addAttribute(.foregroundColor, value: NSColor.labelColor, range: textRange)

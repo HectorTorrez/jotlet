@@ -45,20 +45,20 @@ enum HeadingLevel: Int, CaseIterable, Identifiable {
         }
     }
 
-    /// Point size relative to the user's chosen body size.
+    /// Point size relative to the user's chosen body size (Raycast 2.18 scale: 22/18/16 on 14pt body).
     func size(base: CGFloat) -> CGFloat {
         switch self {
-        case .heading1: (base * 1.7).rounded()
-        case .heading2: (base * 1.4).rounded()
-        case .heading3: (base * 1.18).rounded()
+        case .heading1: (base * 1.57).rounded()
+        case .heading2: (base * 1.29).rounded()
+        case .heading3: (base * 1.14).rounded()
         }
     }
 
     var paragraphSpacingBefore: CGFloat {
         switch self {
-        case .heading1: 14
-        case .heading2: 12
-        case .heading3: 10
+        case .heading1: 24
+        case .heading2: 16
+        case .heading3: 14
         }
     }
 
@@ -132,7 +132,7 @@ enum ListStyle: String, CaseIterable, Identifiable {
 /// Shared presentation values for supported rich-text runs.
 enum RichTextStyle {
     static var codeBackground: NSColor {
-        NSColor.labelColor.withAlphaComponent(0.08)
+        NSColor.labelColor.withAlphaComponent(0.095)
     }
 
     static var quoteColor: NSColor {
@@ -170,14 +170,15 @@ enum RichTextFont {
         bold: Bool,
         italic: Bool,
         code: Bool,
-        family: EditorFontFamily = .system
+        family: EditorFontFamily = .inter
     ) -> NSFont {
-        let base: NSFont
-        if code {
-            base = NSFont.monospacedSystemFont(ofSize: size, weight: bold ? .semibold : .regular)
-        } else {
-            base = family.font(size: size, bold: bold)
+        if code || family == .monospaced {
+            return BundledFonts.jetBrainsMono(size: size, bold: bold, italic: italic)
         }
+        if family == .inter {
+            return BundledFonts.inter(size: size, bold: bold, italic: italic)
+        }
+        let base = family.font(size: size, bold: bold)
         guard italic else { return base }
         return NSFontManager.shared.convert(base, toHaveTrait: .italicFontMask)
     }

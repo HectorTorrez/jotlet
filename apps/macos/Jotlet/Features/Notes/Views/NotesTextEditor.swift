@@ -20,8 +20,8 @@ struct NotesTextEditor: NSViewRepresentable {
 
     nonisolated static let horizontalInset: CGFloat = 24
     nonisolated static let maxReadingWidth: CGFloat = 680
-    nonisolated static let topInset: CGFloat = 10
-    nonisolated static let lineSpacing: CGFloat = 6
+    nonisolated static let topInset: CGFloat = 8
+    nonisolated static let lineSpacing: CGFloat = 5.5
 
     nonisolated static func effectiveHorizontalInset(for containerWidth: CGFloat) -> CGFloat {
         max(horizontalInset, floor((containerWidth - maxReadingWidth) / 2))
@@ -29,7 +29,7 @@ struct NotesTextEditor: NSViewRepresentable {
 
     nonisolated static func baseAttributes(
         fontSize: CGFloat,
-        family: EditorFontFamily = .system
+        family: EditorFontFamily = .inter
     ) -> [NSAttributedString.Key: Any] {
         let style = NSMutableParagraphStyle()
         style.lineSpacing = lineSpacing
@@ -78,10 +78,12 @@ struct NotesTextEditor: NSViewRepresentable {
         textView.textContainerInset = NSSize(width: Self.horizontalInset, height: Self.topInset)
         textView.textContainer?.lineFragmentPadding = 0
         textView.isAutomaticDataDetectionEnabled = false
-        textView.insertionPointColor = NSColor(caretColor)
+        let nsAccent = NSColor(caretColor)
+        textView.insertionPointColor = nsAccent
         textView.linkTextAttributes = [
-            .foregroundColor: NSColor.linkColor,
+            .foregroundColor: nsAccent,
             .underlineStyle: NSUnderlineStyle.single.rawValue,
+            .underlineColor: nsAccent.withAlphaComponent(0.55),
             .cursor: NSCursor.pointingHand,
         ]
         textView.setAccessibilityLabel(accessibilityLabel)
@@ -124,7 +126,14 @@ struct NotesTextEditor: NSViewRepresentable {
 
         if coordinator.appliedCaretColor != caretColor {
             coordinator.appliedCaretColor = caretColor
-            textView.insertionPointColor = NSColor(caretColor)
+            let nsAccent = NSColor(caretColor)
+            textView.insertionPointColor = nsAccent
+            textView.linkTextAttributes = [
+                .foregroundColor: nsAccent,
+                .underlineStyle: NSUnderlineStyle.single.rawValue,
+                .underlineColor: nsAccent.withAlphaComponent(0.55),
+                .cursor: NSCursor.pointingHand,
+            ]
         }
         if coordinator.appliedAccessibilityLabel != accessibilityLabel {
             coordinator.appliedAccessibilityLabel = accessibilityLabel
@@ -198,7 +207,7 @@ struct NotesTextEditor: NSViewRepresentable {
         var parent: NotesTextEditor
         var noteID: Note.ID?
         var appliedFontSize: CGFloat = 0
-        var appliedFontFamily: EditorFontFamily = .system
+        var appliedFontFamily: EditorFontFamily = .inter
         var appliedCaretColor: Color?
         var appliedAccessibilityLabel: String?
         var appliedPreferences: EditorPreferences?
@@ -392,8 +401,8 @@ final class NotesTextView: NSTextView {
     var onCancel: (() -> Bool)?
     weak var richTextController: RichTextController?
     var activeUndoManager: UndoManager?
-    var baseFontSize: CGFloat = 16
-    var fontFamily: EditorFontFamily = .system
+    var baseFontSize: CGFloat = 14
+    var fontFamily: EditorFontFamily = .inter
     /// Paragraph style chosen for an empty note, applied once text is typed.
     var pendingParagraphStyle: NSParagraphStyle?
 

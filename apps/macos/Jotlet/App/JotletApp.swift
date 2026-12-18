@@ -9,6 +9,8 @@ struct JotletApp: App {
     private let hotKey = GlobalHotKey.shared
 
     init() {
+        BundledFonts.registerAll()
+
         // XCTest launches Jotlet as the test host; do not treat it as a second instance.
         let isTestHost = LegacyBlinkMigration.isTestHost
 

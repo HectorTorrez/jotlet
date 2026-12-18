@@ -2,6 +2,7 @@ import AppKit
 
 /// The font families the editor can use for body text and headings.
 enum EditorFontFamily: String, CaseIterable, Identifiable {
+    case inter
     case system
     case serif
     case rounded
@@ -11,6 +12,7 @@ enum EditorFontFamily: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
+        case .inter: String(localized: "Inter")
         case .system: String(localized: "System")
         case .serif: String(localized: "Serif")
         case .rounded: String(localized: "Rounded")
@@ -21,10 +23,12 @@ enum EditorFontFamily: String, CaseIterable, Identifiable {
     func font(size: CGFloat, bold: Bool) -> NSFont {
         let weight: NSFont.Weight = bold ? .semibold : .regular
         switch self {
+        case .inter:
+            return BundledFonts.inter(size: size, bold: bold)
         case .system:
             return .systemFont(ofSize: size, weight: weight)
         case .monospaced:
-            return .monospacedSystemFont(ofSize: size, weight: weight)
+            return BundledFonts.jetBrainsMono(size: size, bold: bold)
         case .serif:
             return .systemFont(ofSize: size, weight: weight).withDesign(.serif)
         case .rounded:
@@ -35,7 +39,7 @@ enum EditorFontFamily: String, CaseIterable, Identifiable {
 
 /// The editor options shared by Settings, the format bar, and the text view.
 struct EditorPreferences: Equatable {
-    var fontFamily: EditorFontFamily = .system
+    var fontFamily: EditorFontFamily = .inter
     var checksSpelling = true
     var correctsSpelling = true
     var usesSmartQuotes = false

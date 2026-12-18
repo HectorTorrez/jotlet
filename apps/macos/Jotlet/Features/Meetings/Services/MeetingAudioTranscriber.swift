@@ -24,12 +24,12 @@ final class MeetingAudioTranscriber: MeetingTranscribing {
     ) async throws -> Bool {
         cancel()
 
-        let micGranted = await requestMicrophoneAccess()
+        let micGranted = await Self.requestMicrophoneAccess()
         guard micGranted else {
             throw MeetingTranscriberError.microphonePermissionDenied
         }
 
-        let speechGranted = await requestSpeechAccess()
+        let speechGranted = await Self.requestSpeechAccess()
         guard speechGranted else {
             throw MeetingTranscriberError.speechPermissionDenied
         }
@@ -183,7 +183,9 @@ final class MeetingAudioTranscriber: MeetingTranscribing {
         }
     }
 
-    private func requestMicrophoneAccess() async -> Bool {
+    /// Runs from a `nonisolated` context so Swift 6 does not assert `@MainActor`
+    /// isolation when TCC invokes the authorization callback on a background queue.
+    nonisolated private static func requestMicrophoneAccess() async -> Bool {
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
         case .authorized:
             return true
@@ -194,7 +196,9 @@ final class MeetingAudioTranscriber: MeetingTranscribing {
         }
     }
 
-    private func requestSpeechAccess() async -> Bool {
+    /// Runs from a `nonisolated` context so Swift 6 does not assert `@MainActor`
+    /// isolation when TCC invokes `SFSpeechRecognizer.requestAuthorization` on a background queue.
+    nonisolated private static func requestSpeechAccess() async -> Bool {
         switch SFSpeechRecognizer.authorizationStatus() {
         case .authorized:
             return true

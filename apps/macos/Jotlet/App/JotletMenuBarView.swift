@@ -6,7 +6,7 @@ struct JotletMenuBarView: View {
     let meetingService: MeetingService
     @Environment(\.openWindow) private var openWindow
     @AppStorage("fontSize") private var fontSize: Double = 16
-    @AppStorage(EditorSettings.fontFamilyKey) private var fontFamily: EditorFontFamily = .system
+    @AppStorage(EditorSettings.fontFamilyKey) private var fontFamily: EditorFontFamily = .inter
     @AppStorage(GlobalHotKeyPreset.storageKey)
     private var hotKeyPreset: GlobalHotKeyPreset = .controlOptionB
 
