@@ -69,3 +69,34 @@ struct TextSizeSlider: View {
         }
     }
 }
+
+/// A compact background-opacity slider shared by AppearancePanel and Settings.
+struct BackgroundOpacitySlider: View {
+    @Binding var backgroundOpacity: Double
+    var title: String = String(localized: "Background")
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(title)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text("\(Int(backgroundOpacity * 100))%")
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .foregroundStyle(.tertiary)
+                    .contentTransition(.numericText())
+            }
+            Slider(value: $backgroundOpacity, in: 0...1)
+                .controlSize(.small)
+                .accessibilityLabel("Background opacity")
+            HStack {
+                Text("Glass")
+                Spacer()
+                Text("Solid")
+            }
+            .font(.system(size: 11))
+            .foregroundStyle(.tertiary)
+        }
+    }
+}

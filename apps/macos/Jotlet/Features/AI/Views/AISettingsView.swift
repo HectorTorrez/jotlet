@@ -265,28 +265,37 @@ private struct ProviderRow: View {
     }
 
     private var modelPicker: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             Text("Model")
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
             Spacer()
+            TextField("Default", text: $model)
+                .textFieldStyle(.roundedBorder)
+                .controlSize(.small)
+                .frame(width: 165)
+
             Menu {
                 Button("Default") { model = "" }
                 Divider()
                 ForEach(provider.suggestedModels, id: \.self) { suggested in
-                    Button(suggested) { model = suggested }
+                    Button {
+                        model = suggested
+                    } label: {
+                        if model == suggested {
+                            Label(suggested, systemImage: "checkmark")
+                        } else {
+                            Text(suggested)
+                        }
+                    }
                 }
             } label: {
-                Text(model.isEmpty ? "Default" : model)
-                    .font(.system(size: 11, weight: .medium))
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 10, weight: .semibold))
             }
             .controlSize(.small)
             .fixedSize()
-
-            TextField("Custom", text: $model)
-                .textFieldStyle(.roundedBorder)
-                .controlSize(.small)
-                .frame(width: 110)
+            .help("Suggested models")
         }
     }
 

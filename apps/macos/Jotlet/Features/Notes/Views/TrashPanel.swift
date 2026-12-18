@@ -5,7 +5,9 @@ struct TrashPanel: View {
     let onClose: () -> Void
 
     @State private var confirmingEmpty = false
+    @State private var pendingDeleteID: TrashedNote.ID?
     @Environment(\.themeAccent) private var accent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var entries: [TrashedNote] {
         store.trash.sorted { $0.deletedAt > $1.deletedAt }
@@ -21,55 +23,99 @@ struct TrashPanel: View {
                 placeholder: "Search trash",
                 emptyMessage: "Trash is empty",
                 items: entries,
-                rowHeight: 54,
+                rowHeight: 62,
                 listCaption: countLabel,
                 emptyIcon: "trash",
+                footerHints: PanelFooter.navigation(enterLabel: String(localized: "Restore")),
                 matches: { entry, query in
                     entry.note.content.localizedCaseInsensitiveContains(query)
                         || entry.workspaceName.localizedCaseInsensitiveContains(query)
                 },
+                showsTrailing: { entry in
+                    entry.id == pendingDeleteID
+                },
                 onSelect: { entry in
+                    guard pendingDeleteID != entry.id else { return }
                     store.restore(entry.id)
                     onClose()
                 },
                 row: { entry in
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(entry.note.title)
-                            .font(.system(size: 13, weight: .medium))
-                            .lineLimit(1)
-
-                        HStack(spacing: 5) {
-                            Text(entry.workspaceName)
-                                .foregroundStyle(accent)
-                            Text("·")
-                                .foregroundStyle(.tertiary)
-                            Text(relativeDate(entry.deletedAt))
-                                .foregroundStyle(.secondary)
+                    if pendingDeleteID == entry.id {
+                        HStack(spacing: 8) {
+                            Image(systemName: "trash.slash.fill")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.red)
+                            Text("Delete permanently?")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(.primary)
+                            Spacer(minLength: 4)
                         }
-                        .font(.system(size: 11))
-                        .lineLimit(1)
+                        .padding(.trailing, 108)
+                    } else {
+                        VStack(alignment: .leading, spacing: 2.5) {
+                            Text(entry.note.title)
+                                .font(.system(size: 13, weight: .medium))
+                                .lineLimit(1)
+
+                            if let preview = previewLine(for: entry.note) {
+                                Text(preview)
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.tertiary)
+                                    .lineLimit(1)
+                            }
+
+                            HStack(spacing: 5) {
+                                Text(entry.workspaceName)
+                                    .foregroundStyle(accent)
+                                Text("·")
+                                    .foregroundStyle(.tertiary)
+                                Text(relativeDate(entry.deletedAt))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .font(.system(size: 10.5))
+                            .lineLimit(1)
+                        }
+                        .padding(.trailing, 52)
                     }
-                    .padding(.trailing, 52)
                 },
                 trailing: { entry in
-                    HStack(spacing: 0) {
-                        RowActionButton(
-                            systemImage: "arrow.uturn.backward",
-                            help: "Restore",
-                            tint: .secondary
-                        ) {
-                            store.restore(entry.id)
-                            onClose()
-                        }
-                        RowActionButton(
-                            systemImage: "trash.slash",
-                            help: "Delete Permanently",
-                            tint: .secondary,
-                            isDestructive: true
-                        ) {
-                            store.deletePermanently(entry.id)
+                    ZStack(alignment: .trailing) {
+                        if pendingDeleteID == entry.id {
+                            HStack(spacing: 6) {
+                                Button("Cancel") { pendingDeleteID = nil }
+                                    .foregroundStyle(.secondary)
+                                Button("Delete") {
+                                    store.deletePermanently(entry.id)
+                                    pendingDeleteID = nil
+                                }
+                                .foregroundStyle(.red)
+                            }
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .buttonStyle(PointerButtonStyle())
+                            .transition(.opacity)
+                        } else {
+                            HStack(spacing: 0) {
+                                RowActionButton(
+                                    systemImage: "arrow.uturn.backward",
+                                    help: "Restore",
+                                    tint: .secondary
+                                ) {
+                                    store.restore(entry.id)
+                                    onClose()
+                                }
+                                RowActionButton(
+                                    systemImage: "trash.slash",
+                                    help: "Delete Permanently",
+                                    tint: .secondary,
+                                    isDestructive: true
+                                ) {
+                                    pendingDeleteID = entry.id
+                                }
+                            }
+                            .transition(.opacity)
                         }
                     }
+                    .animation(Theme.Motion.chrome(reduceMotion: reduceMotion), value: pendingDeleteID == entry.id)
                 }
             )
 
@@ -104,6 +150,15 @@ struct TrashPanel: View {
                 )
             )
         }
+    }
+
+    private func previewLine(for note: Note) -> String? {
+        let lines = note.content
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        guard lines.count > 1 else { return nil }
+        return lines[1]
     }
 
     private func relativeDate(_ date: Date) -> String {

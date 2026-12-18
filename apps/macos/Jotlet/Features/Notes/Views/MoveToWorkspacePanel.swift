@@ -29,6 +29,7 @@ struct MoveToWorkspacePanel: View {
                     rowHeight: 50,
                     listCaption: LocalizedCount.workspaces(destinationWorkspaces.count),
                     emptyIcon: "square.stack.3d.up",
+                    footerHints: PanelFooter.navigation(enterLabel: String(localized: "Move")),
                     matches: { workspace, query in
                         workspace.name.localizedCaseInsensitiveContains(query)
                     },
@@ -41,7 +42,7 @@ struct MoveToWorkspacePanel: View {
                         HStack(spacing: 10) {
                             IconTile(
                                 systemName: "square.stack.3d.up.fill",
-                                tint: .indigo,
+                                tint: accent,
                                 size: 26
                             )
                             VStack(alignment: .leading, spacing: 2) {

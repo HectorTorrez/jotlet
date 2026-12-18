@@ -16,6 +16,7 @@ struct MeetingBannerView: View {
     @State private var pulse = false
     @State private var confirmingDiscard = false
     @State private var showsTranscriptDrawer = false
+    @State private var isErrorExpanded = false
 
     private var prominentTint: Color {
         accentPalette.prominentTint
@@ -197,17 +198,30 @@ struct MeetingBannerView: View {
 
                     if showsTranscriptDrawer {
                         Divider()
-                        ScrollView {
-                            let full = [meetingService.transcript.formattedText, meetingService.liveCaption]
-                                .filter { !$0.isEmpty }
-                                .joined(separator: "\n")
-                            Text(full)
-                                .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .textSelection(.enabled)
+                        ScrollViewReader { proxy in
+                            ScrollView {
+                                let full = [meetingService.transcript.formattedText, meetingService.liveCaption]
+                                    .filter { !$0.isEmpty }
+                                    .joined(separator: "\n")
+                                VStack(alignment: .leading, spacing: 0) {
+                                    Text(full)
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(.secondary)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .textSelection(.enabled)
+                                    Color.clear
+                                        .frame(height: 1)
+                                        .id("transcriptBottom")
+                                }
+                            }
+                            .frame(maxHeight: 96)
+                            .onChange(of: meetingService.liveCaption) {
+                                proxy.scrollTo("transcriptBottom", anchor: .bottom)
+                            }
+                            .onChange(of: meetingService.transcript.segments.count) {
+                                proxy.scrollTo("transcriptBottom", anchor: .bottom)
+                            }
                         }
-                        .frame(maxHeight: 96)
                     }
                 }
             }
@@ -236,12 +250,11 @@ struct MeetingBannerView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .glassSurface(in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .animation(Theme.Motion.chrome(reduceMotion: reduceMotion), value: confirmingDiscard)
+        .glassSurface(in: RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous))
     }
 
     private func errorBanner(message: String) -> some View {
-        HStack(spacing: 8) {
+        HStack(alignment: isErrorExpanded ? .top : .center, spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 12))
                 .foregroundStyle(.orange)
@@ -249,7 +262,13 @@ struct MeetingBannerView: View {
             Text(message)
                 .font(.system(size: 11))
                 .foregroundStyle(.primary)
-                .lineLimit(2)
+                .lineLimit(isErrorExpanded ? nil : 2)
+                .textSelection(.enabled)
+                .onTapGesture {
+                    withAnimation(Theme.Motion.chrome(reduceMotion: reduceMotion)) {
+                        isErrorExpanded.toggle()
+                    }
+                }
 
             Spacer(minLength: 4)
 
@@ -293,8 +312,7 @@ struct MeetingBannerView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .glassSurface(in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .animation(Theme.Motion.chrome(reduceMotion: reduceMotion), value: confirmingDiscard)
+        .glassSurface(in: RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous))
     }
 }
 

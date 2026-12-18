@@ -24,7 +24,7 @@ struct AppearancePanel: View {
 
             VStack(alignment: .leading, spacing: 18) {
                 accentPicker
-                backgroundPicker
+                BackgroundOpacitySlider(backgroundOpacity: $backgroundOpacity)
                 TextSizeSlider(fontSize: $fontSize)
             }
             .padding(16)
@@ -38,32 +38,6 @@ struct AppearancePanel: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.secondary)
             AccentSwatches(selection: $accentPalette)
-        }
-    }
-
-    private var backgroundPicker: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Background")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Text("\(Int(backgroundOpacity * 100))%")
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
-                    .foregroundStyle(.tertiary)
-                    .contentTransition(.numericText())
-            }
-            Slider(value: $backgroundOpacity, in: 0...1)
-                .controlSize(.small)
-                .pointerCursor()
-                .accessibilityLabel("Background opacity")
-            HStack {
-                Text("Glass")
-                Spacer()
-                Text("Solid")
-            }
-            .font(.system(size: 11))
-            .foregroundStyle(.tertiary)
         }
     }
 }

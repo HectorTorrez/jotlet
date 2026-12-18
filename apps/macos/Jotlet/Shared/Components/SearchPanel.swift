@@ -23,6 +23,7 @@ struct SearchPanel<Item: Identifiable, Row: View, Trailing: View>: View {
     @State private var highlightedID: Item.ID?
     @State private var keyboardScrollID: Item.ID?
     @State private var hoveredID: Item.ID?
+    @State private var suppressHoverUntil: Date = .distantPast
     @FocusState private var isSearchFocused: Bool
     @Environment(\.themeAccent) private var accent
 
@@ -144,13 +145,19 @@ struct SearchPanel<Item: Identifiable, Row: View, Trailing: View>: View {
                         }
                         .background {
                             RoundedRectangle(cornerRadius: Theme.rowCornerRadius, style: .continuous)
-                                .fill(item.id == highlightedID ? accent.opacity(0.15) : .clear)
+                                .fill(
+                                    item.id == highlightedID
+                                        ? accent.opacity(0.15)
+                                        : (item.id == hoveredID && enabled ? Color.primary.opacity(0.05) : .clear)
+                                )
                         }
                         .opacity(enabled ? 1 : 0.4)
                         .onHover { hovering in
                             if hovering {
                                 hoveredID = item.id
-                                if enabled { highlightedID = item.id }
+                                if enabled && Date() >= suppressHoverUntil {
+                                    highlightedID = item.id
+                                }
                             } else if hoveredID == item.id {
                                 hoveredID = nil
                             }
@@ -177,6 +184,7 @@ struct SearchPanel<Item: Identifiable, Row: View, Trailing: View>: View {
     private func moveHighlight(by offset: Int) {
         let ids = selectable.map(\.id)
         guard !ids.isEmpty else { return }
+        suppressHoverUntil = Date().addingTimeInterval(0.25)
         guard let current = highlightedID, let index = ids.firstIndex(of: current) else {
             highlightedID = ids.first
             keyboardScrollID = highlightedID

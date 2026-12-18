@@ -7,6 +7,7 @@ struct NotesBrowser: View {
     let listedAt: Date
     let onSelect: (Note.ID) -> Void
     var onMove: ((Note.ID, Workspace) -> Void)? = nil
+    var onOpenTrash: (() -> Void)? = nil
 
     @State private var scope: Scope = .workspace
     @State private var searchQuery = ""
@@ -83,7 +84,7 @@ struct NotesBrowser: View {
                 placeholder: scope == .workspace ? "Search notes" : "Search all notes",
                 emptyMessage: "No matching notes",
                 items: results,
-                rowHeight: searchQuery.trimmingCharacters(in: .whitespaces).isEmpty ? 54 : 66,
+                rowHeight: 62,
                 listCaption: caption,
                 emptyIcon: "note.text",
                 matches: { result, query in
@@ -97,12 +98,12 @@ struct NotesBrowser: View {
                     onSelect(result.note.id)
                 },
                 row: { result in
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 2.5) {
                         HStack(spacing: 5) {
                             if result.note.isPinned {
                                 Image(systemName: "pin.fill")
                                     .font(.system(size: 9, weight: .semibold))
-                                    .foregroundStyle(.orange)
+                                    .foregroundStyle(accent)
                                     .accessibilityHidden(true)
                             }
                             Text(highlightedText(result.note.title, query: searchQuery))
@@ -114,6 +115,11 @@ struct NotesBrowser: View {
                             Text(highlightedText(snippet, query: searchQuery))
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        } else if let preview = previewLine(for: result.note) {
+                            Text(preview)
+                                .font(.system(size: 11))
+                                .foregroundStyle(.tertiary)
                                 .lineLimit(1)
                         }
                         HStack(spacing: 5) {
@@ -139,12 +145,8 @@ struct NotesBrowser: View {
                                 Text(OpenedWhen.label(for: result.note.modifiedAt, now: listedAt))
                                     .foregroundStyle(.secondary)
                             }
-                            Text("·")
-                                .foregroundStyle(.tertiary)
-                            Text(characterLabel(for: result.note))
-                                .foregroundStyle(.secondary)
                         }
-                        .font(.system(size: 11))
+                        .font(.system(size: 10.5))
                         .lineLimit(1)
                     }
                     .padding(.trailing, store.workspaces.count > 1 ? 76 : 52)
@@ -201,6 +203,28 @@ struct NotesBrowser: View {
                     }
                 }
             )
+
+            if let onOpenTrash, store.trashCount > 0 {
+                Divider()
+                HStack {
+                    Button {
+                        onOpenTrash()
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "trash")
+                                .font(.system(size: 10.5, weight: .medium))
+                            Text("Trash (\(store.trashCount))")
+                                .font(.system(size: 11, weight: .medium))
+                        }
+                        .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(PointerButtonStyle())
+                    .help("Open Trash (⌥⌘T)")
+                    Spacer()
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+            }
         }
         .frame(width: 380)
     }
@@ -211,8 +235,13 @@ struct NotesBrowser: View {
         }
     }
 
-    private func characterLabel(for note: Note) -> String {
-        LocalizedCount.characters(note.characterCount)
+    private func previewLine(for note: Note) -> String? {
+        let lines = note.content
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        guard lines.count > 1 else { return nil }
+        return lines[1]
     }
 
     private func matchSnippet(in note: Note, query: String) -> String? {
@@ -278,6 +307,7 @@ struct RowActionButton: View {
         .help(help)
         .accessibilityLabel(help)
         .onHover { isHovering = $0 }
+        .animation(Theme.Motion.hover, value: isHovering)
     }
 }
 

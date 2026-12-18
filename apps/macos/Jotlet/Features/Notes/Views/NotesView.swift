@@ -39,6 +39,7 @@ struct NotesView: View {
     @State private var isFormatBarDismissedForSelection = false
     @State private var titleBarHeight: CGFloat = 40
     @State private var footerHeight: CGFloat = 52
+    @State private var editorWidth: CGFloat = WindowSize.defaultWidth
     @State private var isScrolled = false
     @State private var showsScrolledTitle = false
     @State private var cachedWordCount = 0
@@ -66,6 +67,8 @@ struct NotesView: View {
     private var showsFormatBarOnSelection = EditorSettings.showsFormatBarOnSelectionDefault
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.controlActiveState) private var controlActiveState
+    @State private var showsAppearancePopover = false
 
     /// Clears the traffic lights on the leading edge of the title bar.
     private static let trafficLightsWidth: CGFloat = 86
@@ -74,9 +77,15 @@ struct NotesView: View {
 
     private var accent: Color { accentPalette.color }
 
-    /// Controls stay visible while one of their popovers is open so it keeps its anchor.
+    /// Full contrast on hover or while a popover is open; calm resting state
+    /// when the window is active so keyboard users never feel lost.
     private var showsControls: Bool {
-        isHovering || panel != nil
+        isHovering || panel != nil || showsAppearancePopover || meetingService.isRecording
+    }
+
+    private var chromeOpacity: Double {
+        if showsControls { return 1.0 }
+        return controlActiveState == .key ? 0.58 : 0.28
     }
 
     /// The formatting bar shows while text is selected (when enabled) or when
@@ -111,7 +120,7 @@ struct NotesView: View {
                 preferences: editorPreferences,
                 accessibilityLabel: editorAccessibilityLabel,
                 caretColor: accent,
-                bottomInset: max(52, footerHeight + 12),
+                bottomInset: max(56, footerHeight + 16),
                 controller: formatController,
                 onTextChange: { noteID, text in
                     store.updateText(for: noteID, content: text)
@@ -127,15 +136,41 @@ struct NotesView: View {
                     if showsScrolledTitle != nextTitle { showsScrolledTitle = nextTitle }
                 }
             )
+            .mask {
+                VStack(spacing: 0) {
+                    LinearGradient(
+                        colors: [isScrolled ? .clear : .black, .black],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: 14)
+
+                    Color.black
+
+                    LinearGradient(
+                        colors: [.black, .clear],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: max(20, min(42, footerHeight * 0.55)))
+                }
+            }
             .overlay(alignment: .topLeading) { placeholder }
             .overlay(alignment: .bottom) { footer }
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.size.width
+            } action: { newWidth in
+                if abs(editorWidth - newWidth) > 1 {
+                    editorWidth = newWidth
+                }
+            }
             .padding(.top, titleBarHeight)
 
             header
                 .frame(height: titleBarHeight)
                 .overlay(alignment: .bottom) {
                     Rectangle()
-                        .fill(Color.primary.opacity(isScrolled ? 0.08 : 0))
+                        .fill(Color.primary.opacity(isScrolled ? 0.06 : 0))
                         .frame(height: 0.5)
                         .animation(Theme.Motion.chrome(reduceMotion: reduceMotion), value: isScrolled)
                 }
@@ -182,12 +217,32 @@ struct NotesView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             workspaceSwitcher
 
-            if showsScrolledTitle && !showsControls {
+            if note.isPinned {
+                Button {
+                    store.togglePin(note.id)
+                } label: {
+                    Image(systemName: "pin.fill")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(accent)
+                        .frame(width: 22, height: 22)
+                        .background {
+                            Circle()
+                                .fill(accent.opacity(0.14))
+                        }
+                        .contentShape(Circle())
+                }
+                .buttonStyle(PointerButtonStyle())
+                .help("Unpin Note (⌥⌘P)")
+                .accessibilityLabel("Pinned note. Click to unpin")
+                .transition(.opacity)
+            }
+
+            if showsScrolledTitle {
                 Text(note.title)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: 12.5, weight: .medium))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -218,13 +273,13 @@ struct NotesView: View {
             }
 
             actionBar
-                .opacity(showsControls ? 1 : 0)
-                .allowsHitTesting(showsControls)
-                .animation(Theme.Motion.chrome(reduceMotion: reduceMotion), value: showsControls)
+                .opacity(chromeOpacity)
+                .animation(Theme.Motion.chrome(reduceMotion: reduceMotion), value: chromeOpacity)
         }
         .padding(.leading, Self.trafficLightsWidth)
         .padding(.trailing, 10)
         .animation(Theme.Motion.chrome(reduceMotion: reduceMotion), value: showsScrolledTitle)
+        .animation(Theme.Motion.chrome(reduceMotion: reduceMotion), value: note.isPinned)
     }
 
     private var workspaceSwitcher: some View {
@@ -314,14 +369,7 @@ struct NotesView: View {
                     )
                 }
 
-                ChromeButton(systemImage: "command", help: "Actions (⌘K)") {
-                    panel = .actions
-                }
-                .popover(isPresented: isPresented(.actions), arrowEdge: .bottom) {
-                    ActionPanel(store: store, perform: perform)
-                }
-
-                ChromeButton(systemImage: "square.stack", help: "Browse Notes (⌘P)") {
+                ChromeButton(systemImage: "list.bullet.rectangle.portrait", help: "Browse Notes (⌘P)") {
                     showNotes()
                 }
                 .popover(isPresented: isPresented(.notes), arrowEdge: .bottom) {
@@ -334,17 +382,26 @@ struct NotesView: View {
                         },
                         onMove: { noteID, workspace in
                             confirmMoved(noteID: noteID, to: workspace)
+                        },
+                        onOpenTrash: {
+                            openPanel(.trash, hadOpenPanel: true)
                         }
                     )
                 }
-
-                ChromeButton(systemImage: "trash", help: "Trash (⌥⌘T)") {
-                    panel = .trash
+                .background {
+                    Color.clear
+                        .popover(isPresented: isPresented(.trash), arrowEdge: .bottom) {
+                            TrashPanel(store: store) {
+                                panel = nil
+                            }
+                        }
                 }
-                .popover(isPresented: isPresented(.trash), arrowEdge: .bottom) {
-                    TrashPanel(store: store) {
-                        panel = nil
-                    }
+
+                ChromeButton(systemImage: "command", help: "Actions (⌘K)") {
+                    panel = .actions
+                }
+                .popover(isPresented: isPresented(.actions), arrowEdge: .bottom) {
+                    ActionPanel(store: store, perform: perform)
                 }
 
                 ChromeButton(systemImage: "square.and.pencil", help: "New Note (⌘N)") {
@@ -363,7 +420,7 @@ struct NotesView: View {
             Text("Start writing…")
                 .font(placeholderFont)
                 .foregroundStyle(.secondary)
-                .padding(.leading, NotesTextEditor.horizontalInset)
+                .padding(.leading, NotesTextEditor.effectiveHorizontalInset(for: editorWidth))
                 .padding(.top, NotesTextEditor.topInset)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
@@ -385,11 +442,6 @@ struct NotesView: View {
 
     private var footer: some View {
         VStack(spacing: 8) {
-            if let provider = aiReadyHintProvider, !showsMeetingBanner {
-                aiReadyHintPill(provider: provider)
-                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-            }
-
             if showsMeetingBanner {
                 MeetingBannerView(
                     meetingService: meetingService,
@@ -412,18 +464,17 @@ struct NotesView: View {
                         )
                         .transition(.opacity)
                     } else {
-                        if showsControls || toast != nil {
-                            statusPill
-                                .transition(.opacity)
-                        }
-
-                        if showsControls {
-                            HStack {
-                                Spacer()
-                                textOptionsButton
-                            }
+                        statusPill
+                            .opacity(toast != nil || aiReadyHintProvider != nil ? 1 : chromeOpacity)
                             .transition(.opacity)
+
+                        HStack(spacing: 6) {
+                            Spacer()
+                            appearanceButton
+                            textOptionsButton
                         }
+                        .opacity(chromeOpacity)
+                        .transition(.opacity)
                     }
                 }
                 .frame(maxWidth: .infinity, minHeight: 32)
@@ -440,102 +491,128 @@ struct NotesView: View {
         }
         .animation(Theme.Motion.banner(reduceMotion: reduceMotion), value: showsMeetingBanner)
         .animation(Theme.Motion.chrome(reduceMotion: reduceMotion), value: showsFormatBar)
-        .animation(Theme.Motion.chrome(reduceMotion: reduceMotion), value: showsControls)
+        .animation(Theme.Motion.chrome(reduceMotion: reduceMotion), value: chromeOpacity)
         .animation(Theme.Motion.chrome(reduceMotion: reduceMotion), value: toast)
-    }
-
-    private func aiReadyHintPill(provider: AIProviderKind) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(accent)
-
-            Text("\(provider.displayName) ready — press ⌘J anytime")
-                .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(.primary)
-
-            Button {
-                hasSeenAIReadyHint = true
-                aiReadyHintProvider = nil
-                panel = .ai
-            } label: {
-                Text("Try ⌘J")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(accent)
-            }
-            .buttonStyle(PointerButtonStyle())
-
-            Button {
-                hasSeenAIReadyHint = true
-                withAnimation(Theme.Motion.chrome(reduceMotion: reduceMotion)) {
-                    aiReadyHintProvider = nil
-                }
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(.secondary)
-            }
-            .buttonStyle(PointerButtonStyle())
-            .accessibilityLabel("Dismiss hint")
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .glassSurface(in: Capsule())
+        .animation(Theme.Motion.chrome(reduceMotion: reduceMotion), value: aiReadyHintProvider)
     }
 
     private var statusPill: some View {
         HStack(spacing: 6) {
-            switch toast {
-            case .message(let text, let icon):
-                Image(systemName: icon)
-                    .symbolRenderingMode(.hierarchical)
+            if let toast {
+                switch toast {
+                case .message(let text, let icon):
+                    Image(systemName: icon)
+                        .symbolRenderingMode(.hierarchical)
+                        .foregroundStyle(accent)
+                        .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
+                    Text(text)
+                case .trashedNote:
+                    Image(systemName: "trash.fill")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                    Text("Moved to Trash")
+                    Text("·")
+                        .foregroundStyle(.tertiary)
+                    Button("Undo") {
+                        toastTask?.cancel()
+                        self.toast = nil
+                        store.restoreLastDeleted()
+                        AccessibilityAnnouncement.post("Note restored")
+                    }
+                    .buttonStyle(PointerButtonStyle())
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(accent)
-                    .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
-                Text(text)
-            case .trashedNote:
-                Image(systemName: "trash.fill")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                Text("Moved to Trash")
+                case .movedNote(let noteID, let workspaceID, let workspaceName):
+                    Image(systemName: "rectangle.portrait.and.arrow.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(accent)
+                    Text("Moved to \(workspaceName)")
+                        .lineLimit(1)
+                    Text("·")
+                        .foregroundStyle(.tertiary)
+                    Button("Open") {
+                        toastTask?.cancel()
+                        self.toast = nil
+                        store.selectWorkspace(workspaceID)
+                        store.select(noteID)
+                        AccessibilityAnnouncement.post("Opened \(workspaceName)")
+                    }
+                    .buttonStyle(PointerButtonStyle())
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(accent)
+                }
+            } else if let provider = aiReadyHintProvider, !showsMeetingBanner {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(accent)
+                Text("\(provider.shortName) ready")
+                    .foregroundStyle(.primary)
                 Text("·")
                     .foregroundStyle(.tertiary)
-                Button("Undo") {
-                    toastTask?.cancel()
-                    toast = nil
-                    store.restoreLastDeleted()
-                    AccessibilityAnnouncement.post("Note restored")
+                Button("Try ⌘J") {
+                    hasSeenAIReadyHint = true
+                    aiReadyHintProvider = nil
+                    panel = .ai
                 }
                 .buttonStyle(PointerButtonStyle())
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: 11.5, weight: .semibold))
                 .foregroundStyle(accent)
-            case .movedNote(let noteID, let workspaceID, let workspaceName):
-                Image(systemName: "rectangle.portrait.and.arrow.right")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(accent)
-                Text("Moved to \(workspaceName)")
-                    .lineLimit(1)
-                Text("·")
-                    .foregroundStyle(.tertiary)
-                Button("Open") {
-                    toastTask?.cancel()
-                    toast = nil
-                    store.selectWorkspace(workspaceID)
-                    store.select(noteID)
-                    AccessibilityAnnouncement.post("Opened \(workspaceName)")
+                Button {
+                    hasSeenAIReadyHint = true
+                    withAnimation(Theme.Motion.chrome(reduceMotion: reduceMotion)) {
+                        aiReadyHintProvider = nil
+                    }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 16, height: 16)
                 }
                 .buttonStyle(PointerButtonStyle())
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(accent)
-            case nil:
+                .accessibilityLabel("Dismiss hint")
+            } else {
+                if let position = notePositionLabel {
+                    Text(position)
+                        .foregroundStyle(.tertiary)
+                    Text("·")
+                        .foregroundStyle(.quaternary)
+                }
                 Text(wordCountLabel)
             }
         }
-        .font(.system(size: 12, weight: .medium))
+        .font(.system(size: 11.5, weight: .medium))
         .foregroundStyle(.secondary)
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 11)
         .frame(height: 28)
         .glassSurface(in: Capsule())
-        .allowsHitTesting(toast?.isInteractive == true)
+        .allowsHitTesting(toast?.isInteractive == true || (toast == nil && aiReadyHintProvider != nil && !showsMeetingBanner))
+    }
+
+    private var notePositionLabel: String? {
+        let notes = store.notesByRecency
+        guard notes.count > 1,
+              let index = notes.firstIndex(where: { $0.id == note.id }) else {
+            return nil
+        }
+        return "\(index + 1)/\(notes.count)"
+    }
+
+    private var appearanceButton: some View {
+        Button {
+            showsAppearancePopover.toggle()
+        } label: {
+            Image(systemName: "paintpalette")
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(showsAppearancePopover ? accent : .primary)
+                .frame(width: 30, height: 30)
+                .glassSurface(in: Circle(), interactive: true)
+        }
+        .buttonStyle(PointerButtonStyle())
+        .popover(isPresented: $showsAppearancePopover, arrowEdge: .top) {
+            AppearancePanel(backgroundOpacity: $backgroundOpacity, fontSize: $fontSize)
+        }
+        .help("Appearance")
+        .accessibilityLabel("Appearance")
     }
 
     private var textOptionsButton: some View {
@@ -544,14 +621,14 @@ struct NotesView: View {
             isFormatBarDismissedForSelection = false
         } label: {
             Image(systemName: "textformat")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: 12.5, weight: .semibold))
                 .foregroundStyle(.primary)
-                .frame(width: 32, height: 32)
+                .frame(width: 30, height: 30)
                 .glassSurface(in: Circle(), interactive: true)
         }
         .buttonStyle(PointerButtonStyle())
-        .help("Text Options")
-        .accessibilityLabel("Text Options")
+        .help("Format Text")
+        .accessibilityLabel("Format Text")
     }
 
     private func dismissFormatBar() {
@@ -583,8 +660,7 @@ struct NotesView: View {
 
     private func openPanel(_ target: NotesPanel, hadOpenPanel: Bool) {
         if hadOpenPanel {
-            Task {
-                try? await Task.sleep(for: .milliseconds(140))
+            DispatchQueue.main.async {
                 if target == .notes {
                     showNotes()
                 } else {

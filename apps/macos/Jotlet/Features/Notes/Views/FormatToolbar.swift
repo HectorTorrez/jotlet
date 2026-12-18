@@ -20,9 +20,24 @@ struct FormatToolbar: View {
         HStack(spacing: 8) {
             HStack(spacing: 0) {
                 HeadingMenuButton(controller: controller)
-                TextStyleMenuButton(controller: controller)
 
-                LinkButton(controller: controller)
+                FormatIconButton(
+                    systemImage: "bold",
+                    help: String(localized: "Bold"),
+                    shortcut: "⌘B",
+                    isActive: controller.isBold
+                ) {
+                    controller.toggleBold()
+                }
+
+                FormatIconButton(
+                    systemImage: "italic",
+                    help: String(localized: "Italic"),
+                    shortcut: "⌘I",
+                    isActive: controller.isItalic
+                ) {
+                    controller.toggleItalic()
+                }
 
                 FormatIconButton(
                     systemImage: "chevron.left.forwardslash.chevron.right",
@@ -33,15 +48,20 @@ struct FormatToolbar: View {
                     controller.toggleCode()
                 }
 
-                FormatIconButton(
-                    systemImage: "eraser",
-                    help: String(localized: "Clear Formatting"),
-                    shortcut: "⌥⌘C"
-                ) {
-                    controller.clearFormatting()
-                }
+                LinkButton(controller: controller)
 
                 separator
+
+                FormatIconButton(
+                    systemImage: "checklist",
+                    help: String(localized: "Task List"),
+                    shortcut: "⇧⌘9",
+                    isActive: controller.listStyle == .task
+                ) {
+                    controller.setList(.task)
+                }
+
+                ListMenuButton(controller: controller)
 
                 FormatIconButton(
                     systemImage: "text.quote",
@@ -52,21 +72,12 @@ struct FormatToolbar: View {
                     controller.toggleBlockquote()
                 }
 
-                AlignmentMenuButton(controller: controller)
-
                 separator
 
-                ListMenuButton(controller: controller)
-
-                separator
-
-                AppearanceMenuButton(
-                    backgroundOpacity: $backgroundOpacity,
-                    fontSize: $fontSize
-                )
+                FormatOverflowMenu(controller: controller)
             }
             .padding(3)
-            .formatGlass(in: Capsule())
+            .glassSurface(in: Capsule())
 
             dismissButton
         }
@@ -77,7 +88,25 @@ struct FormatToolbar: View {
         HStack(spacing: 8) {
             HStack(spacing: 0) {
                 HeadingMenuButton(controller: controller)
-                TextStyleMenuButton(controller: controller)
+
+                FormatIconButton(
+                    systemImage: "bold",
+                    help: String(localized: "Bold"),
+                    shortcut: "⌘B",
+                    isActive: controller.isBold
+                ) {
+                    controller.toggleBold()
+                }
+
+                FormatIconButton(
+                    systemImage: "italic",
+                    help: String(localized: "Italic"),
+                    shortcut: "⌘I",
+                    isActive: controller.isItalic
+                ) {
+                    controller.toggleItalic()
+                }
+
                 LinkButton(controller: controller)
 
                 FormatIconButton(
@@ -90,16 +119,9 @@ struct FormatToolbar: View {
                 }
 
                 FormatOverflowMenu(controller: controller)
-
-                separator
-
-                AppearanceMenuButton(
-                    backgroundOpacity: $backgroundOpacity,
-                    fontSize: $fontSize
-                )
             }
             .padding(3)
-            .formatGlass(in: Capsule())
+            .glassSurface(in: Capsule())
 
             dismissButton
         }
@@ -170,76 +192,6 @@ private struct HeadingMenuButton: View {
     }
 }
 
-private struct TextStyleMenuButton: View {
-    let controller: RichTextController
-    @State private var shown = false
-
-    private var isActive: Bool {
-        controller.isBold || controller.isItalic || controller.isUnderlined || controller.isStruckThrough
-    }
-
-    var body: some View {
-        Button { shown.toggle() } label: {
-            FormatMenuLabel(isActive: isActive, isOpen: shown) {
-                Image(systemName: "bold.italic.underline")
-                    .font(.system(size: 12.5, weight: .semibold))
-            }
-        }
-        .buttonStyle(PointerButtonStyle())
-        .popover(isPresented: $shown, arrowEdge: .top) {
-            VStack(spacing: 2) {
-                Button {
-                    controller.toggleBold()
-                    shown = false
-                } label: {
-                    FormatMenuRow(title: String(localized: "Bold"), keys: ["⌘", "B"], isActive: controller.isBold) {
-                        Text("B").font(.system(size: 13, weight: .bold, design: .serif))
-                    }
-                }
-                .buttonStyle(PointerButtonStyle())
-
-                Button {
-                    controller.toggleItalic()
-                    shown = false
-                } label: {
-                    FormatMenuRow(title: String(localized: "Italic"), keys: ["⌘", "I"], isActive: controller.isItalic) {
-                        Text("I").font(.system(size: 13, weight: .medium, design: .serif)).italic()
-                    }
-                }
-                .buttonStyle(PointerButtonStyle())
-
-                Button {
-                    controller.toggleStrikethrough()
-                    shown = false
-                } label: {
-                    FormatMenuRow(
-                        title: String(localized: "Strikethrough"),
-                        keys: ["⇧", "⌘", "S"],
-                        isActive: controller.isStruckThrough
-                    ) {
-                        Text("S").font(.system(size: 13, weight: .medium, design: .serif)).strikethrough()
-                    }
-                }
-                .buttonStyle(PointerButtonStyle())
-
-                Button {
-                    controller.toggleUnderline()
-                    shown = false
-                } label: {
-                    FormatMenuRow(title: String(localized: "Underline"), keys: ["⌘", "U"], isActive: controller.isUnderlined) {
-                        Text("U").font(.system(size: 13, weight: .medium, design: .serif)).underline()
-                    }
-                }
-                .buttonStyle(PointerButtonStyle())
-            }
-            .padding(6)
-            .frame(width: 250)
-        }
-        .help("Text Style")
-        .accessibilityLabel("Text Style")
-    }
-}
-
 private struct ListMenuButton: View {
     let controller: RichTextController
     @State private var shown = false
@@ -279,77 +231,6 @@ private struct ListMenuButton: View {
     }
 }
 
-private struct AlignmentMenuButton: View {
-    let controller: RichTextController
-    @State private var shown = false
-
-    private static let options: [(title: String, value: NSTextAlignment, symbol: String)] = [
-        (String(localized: "Left"), .left, "text.alignleft"),
-        (String(localized: "Center"), .center, "text.aligncenter"),
-        (String(localized: "Right"), .right, "text.alignright"),
-        (String(localized: "Justify"), .justified, "text.justify"),
-    ]
-
-    private var symbol: String {
-        Self.options.first { $0.value == controller.alignment }?.symbol ?? "text.alignleft"
-    }
-
-    var body: some View {
-        Button { shown.toggle() } label: {
-            FormatMenuLabel(width: 46, isActive: controller.alignment != .natural && controller.alignment != .left, isOpen: shown) {
-                Image(systemName: symbol)
-                    .font(.system(size: 13, weight: .medium))
-            }
-        }
-        .buttonStyle(PointerButtonStyle())
-        .popover(isPresented: $shown, arrowEdge: .top) {
-            VStack(spacing: 2) {
-                ForEach(Self.options, id: \.title) { option in
-                    Button {
-                        controller.setAlignment(option.value)
-                        shown = false
-                    } label: {
-                        FormatMenuRow(
-                            title: option.title,
-                            keys: [],
-                            isActive: controller.alignment == option.value
-                        ) {
-                            Image(systemName: option.symbol)
-                                .font(.system(size: 13, weight: .medium))
-                        }
-                    }
-                    .buttonStyle(PointerButtonStyle())
-                }
-            }
-            .padding(6)
-            .frame(width: 200)
-        }
-        .help("Alignment")
-        .accessibilityLabel("Alignment")
-    }
-}
-
-private struct AppearanceMenuButton: View {
-    @Binding var backgroundOpacity: Double
-    @Binding var fontSize: Double
-    @State private var shown = false
-
-    var body: some View {
-        Button { shown.toggle() } label: {
-            FormatMenuLabel(isOpen: shown) {
-                Image(systemName: "textformat.size")
-                    .font(.system(size: 13, weight: .medium))
-            }
-        }
-        .buttonStyle(PointerButtonStyle())
-        .popover(isPresented: $shown, arrowEdge: .top) {
-            AppearancePanel(backgroundOpacity: $backgroundOpacity, fontSize: $fontSize)
-        }
-        .help("Appearance")
-        .accessibilityLabel("Appearance")
-    }
-}
-
 private struct LinkButton: View {
     let controller: RichTextController
     @Environment(\.themeAccent) private var accent
@@ -380,6 +261,7 @@ private struct LinkButton: View {
         }
         .buttonStyle(PointerButtonStyle())
         .onHover { isHovering = $0 }
+        .animation(Theme.Motion.hover, value: isHovering)
         .disabled(!controller.hasSelection)
         .popover(isPresented: $shown, arrowEdge: .top) {
             VStack(alignment: .leading, spacing: 10) {
@@ -441,12 +323,28 @@ private struct FormatOverflowMenu: View {
     var body: some View {
         Menu {
             Toggle(
+                "Underline",
+                isOn: Binding(
+                    get: { controller.isUnderlined },
+                    set: { _ in controller.toggleUnderline() }
+                )
+            )
+            Toggle(
+                "Strikethrough",
+                isOn: Binding(
+                    get: { controller.isStruckThrough },
+                    set: { _ in controller.toggleStrikethrough() }
+                )
+            )
+            Toggle(
                 "Block Quote",
                 isOn: Binding(
                     get: { controller.isBlockquote },
                     set: { _ in controller.toggleBlockquote() }
                 )
             )
+
+            Divider()
 
             Menu("Alignment") {
                 ForEach(Self.alignments, id: \.title) { option in
@@ -516,11 +414,12 @@ private struct FormatMenuLabel<Glyph: View>: View {
         }
         .frame(width: width, height: 26)
         .background {
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
+            RoundedRectangle(cornerRadius: Theme.Radius.sm, style: .continuous)
                 .fill(hovering || isOpen ? accent.opacity(0.15) : (isActive ? accent.opacity(0.10) : .clear))
         }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
+        .animation(Theme.Motion.hover, value: hovering)
     }
 }
 
@@ -548,13 +447,14 @@ private struct FormatIconButton: View {
                 .foregroundStyle(isActive ? accent : .primary)
                 .frame(width: 30, height: 26)
                 .background {
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    RoundedRectangle(cornerRadius: Theme.Radius.sm, style: .continuous)
                         .fill(hovering || isActive ? accent.opacity(isActive ? 0.18 : 0.12) : .clear)
                 }
                 .contentShape(Rectangle())
         }
         .buttonStyle(PointerButtonStyle())
         .onHover { hovering = $0 }
+        .animation(Theme.Motion.hover, value: hovering)
         .help(tooltip)
         .accessibilityLabel(help)
     }
@@ -584,22 +484,11 @@ private struct FormatMenuRow<Leading: View>: View {
         .frame(height: 34)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
+            RoundedRectangle(cornerRadius: Theme.Radius.sm, style: .continuous)
                 .fill(hovering || isActive ? accent.opacity(0.15) : .clear)
         }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-    }
-}
-
-private extension View {
-    @ViewBuilder
-    func formatGlass(in shape: some Shape) -> some View {
-        if #available(macOS 26, *) {
-            glassEffect(.regular, in: shape)
-        } else {
-            background(.regularMaterial, in: shape)
-                .overlay(shape.stroke(.separator, lineWidth: 0.5))
-        }
+        .animation(Theme.Motion.hover, value: hovering)
     }
 }

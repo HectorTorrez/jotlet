@@ -1,19 +1,29 @@
 import SwiftUI
 
-/// A small rounded, tinted square holding an SF Symbol, in the style of system settings rows.
+/// A subtle, macOS-native rounded icon badge with a soft translucent tint.
 struct IconTile: View {
     let systemName: String
-    let tint: Color
-    var size: CGFloat = 22
+    var tint: Color = .secondary
+    var size: CGFloat = 24
+    var isDestructive: Bool = false
 
     var body: some View {
+        let effectiveTint: Color = isDestructive ? .red : tint
+        let isNeutral = !isDestructive && (tint == .secondary || tint == .gray)
         Image(systemName: systemName)
-            .font(.system(size: size * 0.5, weight: .semibold))
-            .foregroundStyle(.white)
+            .font(.system(size: size * 0.48, weight: .medium))
+            .foregroundStyle(isNeutral ? .secondary : effectiveTint)
             .frame(width: size, height: size)
             .background {
-                RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
-                    .fill(tint)
+                RoundedRectangle(cornerRadius: Theme.Radius.sm, style: .continuous)
+                    .fill(isNeutral ? Color.primary.opacity(0.065) : effectiveTint.opacity(0.13))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: Theme.Radius.sm, style: .continuous)
+                    .strokeBorder(
+                        isNeutral ? Color.primary.opacity(0.06) : effectiveTint.opacity(0.14),
+                        lineWidth: 0.5
+                    )
             }
             .accessibilityHidden(true)
     }

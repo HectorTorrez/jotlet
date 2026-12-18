@@ -61,8 +61,15 @@ enum Theme {
     static let accentPaletteKey = "accentPalette"
     static let defaultAccentPalette: AccentPalette = .amber
 
-    static let rowCornerRadius: CGFloat = 8
-    static let fieldCornerRadius: CGFloat = 9
+    enum Radius {
+        static let xs: CGFloat = 4
+        static let sm: CGFloat = 6
+        static let md: CGFloat = 8
+        static let lg: CGFloat = 12
+    }
+
+    static let rowCornerRadius: CGFloat = Radius.md
+    static let fieldCornerRadius: CGFloat = Radius.md
     static let rowSpacing: CGFloat = 2
     static let listPadding: CGFloat = 6
 
@@ -108,6 +115,35 @@ struct SectionCaption: View {
     }
 }
 
+/// A single keyboard shortcut hint (key cap(s) + label), shared across panel footers.
+struct KeyHintItem: View {
+    let keys: [String]
+    let label: String
+
+    var body: some View {
+        HStack(spacing: 5) {
+            ForEach(keys, id: \.self) { key in
+                Text(key)
+                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.secondary)
+                    .frame(minWidth: 16, minHeight: 16)
+                    .padding(.horizontal, 4)
+                    .background {
+                        RoundedRectangle(cornerRadius: Theme.Radius.xs, style: .continuous)
+                            .fill(Color.primary.opacity(0.07))
+                    }
+                    .overlay {
+                        RoundedRectangle(cornerRadius: Theme.Radius.xs, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5)
+                    }
+            }
+            Text(label)
+                .font(.system(size: 11))
+                .foregroundStyle(.tertiary)
+        }
+    }
+}
+
 /// A row of keyboard affordances shown at the bottom of a panel, such as
 /// `↑↓ Navigate  ↵ Open  esc Close`.
 struct PanelFooter: View {
@@ -122,26 +158,7 @@ struct PanelFooter: View {
         HStack(spacing: 14) {
             ForEach(hints.indices, id: \.self) { index in
                 let hint = hints[index]
-                HStack(spacing: 5) {
-                    ForEach(hint.keys, id: \.self) { key in
-                        Text(key)
-                            .font(.system(size: 10, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.secondary)
-                            .frame(minWidth: 16, minHeight: 16)
-                            .padding(.horizontal, 4)
-                            .background {
-                                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                    .fill(Color.primary.opacity(0.07))
-                            }
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                    .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5)
-                            }
-                    }
-                    Text(hint.label)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.tertiary)
-                }
+                KeyHintItem(keys: hint.keys, label: hint.label)
             }
             Spacer(minLength: 0)
         }
@@ -150,11 +167,15 @@ struct PanelFooter: View {
         .accessibilityHidden(true)
     }
 
-    static let navigation: [Hint] = [
-        Hint(keys: ["↑", "↓"], label: "Navigate"),
-        Hint(keys: ["↵"], label: "Open"),
-        Hint(keys: ["esc"], label: "Close"),
-    ]
+    static func navigation(enterLabel: String) -> [Hint] {
+        [
+            Hint(keys: ["↑", "↓"], label: String(localized: "Navigate")),
+            Hint(keys: ["↵"], label: enterLabel),
+            Hint(keys: ["esc"], label: String(localized: "Close")),
+        ]
+    }
+
+    static let navigation: [Hint] = navigation(enterLabel: String(localized: "Open"))
 }
 
 /// A centred icon and message shown when a panel has nothing to display.

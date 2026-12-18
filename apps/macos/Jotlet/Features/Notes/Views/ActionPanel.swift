@@ -4,6 +4,8 @@ struct ActionPanel: View {
     let store: NotesStore
     let perform: (NoteAction) -> Void
 
+    @Environment(\.themeAccent) private var accent
+
     var body: some View {
         SearchPanel(
             placeholder: "Search actions",
@@ -11,6 +13,7 @@ struct ActionPanel: View {
             items: NoteAction.allCases,
             rowHeight: 38,
             emptyIcon: "command",
+            footerHints: PanelFooter.navigation(enterLabel: String(localized: "Run")),
             matches: { action, query in
                 action.title.localizedCaseInsensitiveContains(query)
             },
@@ -18,7 +21,11 @@ struct ActionPanel: View {
             onSelect: perform
         ) { action in
             HStack(spacing: 10) {
-                IconTile(systemName: action.systemImage, tint: action.tint)
+                IconTile(
+                    systemName: action.systemImage,
+                    tint: iconTint(for: action),
+                    isDestructive: action == .deleteNote
+                )
                 Text(action.title)
                     .font(.system(size: 13, weight: .medium))
                 if let detail = detail(for: action) {
@@ -35,6 +42,15 @@ struct ActionPanel: View {
             }
         }
         .frame(width: 340)
+    }
+
+    private func iconTint(for action: NoteAction) -> Color {
+        switch action {
+        case .aiAssistant: accent
+        case .toggleMeeting: .red
+        case .deleteNote: .red
+        default: .secondary
+        }
     }
 
     private func isEnabled(_ action: NoteAction) -> Bool {

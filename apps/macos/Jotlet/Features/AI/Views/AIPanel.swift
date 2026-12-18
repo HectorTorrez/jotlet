@@ -72,12 +72,21 @@ struct AIPanel: View {
             Divider()
             noProviderView
         } else {
-            SectionCaption(text: isSelection ? "Selection Actions" : "Note Actions")
-            Divider()
-            presetList
+            if customPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                SectionCaption(text: isSelection ? "Selection Actions" : "Note Actions")
+                Divider()
+                presetList
+            }
             Divider()
             footerBar
         }
+    }
+
+    private var promptPlaceholder: String {
+        if isSelection { return String(localized: "Ask AI about selection…") }
+        return hasContent
+            ? String(localized: "Ask AI about this note…")
+            : String(localized: "Draft a new note with AI…")
     }
 
     private var promptField: some View {
@@ -86,24 +95,21 @@ struct AIPanel: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(isPromptFocused ? accent : .secondary)
 
-            TextField(
-                isSelection ? "Ask AI about selection…" : "Ask AI about this note…",
-                text: $customPrompt
-            )
-            .textFieldStyle(.plain)
-            .focused($isPromptFocused)
-            .disabled(!hasContent || service.availableProviders.isEmpty)
-            .onSubmit(handleSubmit)
-            .onKeyPress(.downArrow) {
-                guard customPrompt.isEmpty else { return .ignored }
-                moveHighlight(by: 1)
-                return .handled
-            }
-            .onKeyPress(.upArrow) {
-                guard customPrompt.isEmpty else { return .ignored }
-                moveHighlight(by: -1)
-                return .handled
-            }
+            TextField(promptPlaceholder, text: $customPrompt)
+                .textFieldStyle(.plain)
+                .focused($isPromptFocused)
+                .disabled(service.availableProviders.isEmpty)
+                .onSubmit(handleSubmit)
+                .onKeyPress(.downArrow) {
+                    guard customPrompt.isEmpty, hasContent else { return .ignored }
+                    moveHighlight(by: 1)
+                    return .handled
+                }
+                .onKeyPress(.upArrow) {
+                    guard customPrompt.isEmpty, hasContent else { return .ignored }
+                    moveHighlight(by: -1)
+                    return .handled
+                }
 
             if !customPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Button {
@@ -122,10 +128,10 @@ struct AIPanel: View {
                         .foregroundStyle(prominentTint)
                 }
                 .buttonStyle(PointerButtonStyle())
-                .disabled(!hasContent || service.availableProviders.isEmpty)
+                .disabled(service.availableProviders.isEmpty)
                 .accessibilityLabel("Run prompt")
             } else {
-                Text(isSelection ? "Selection" : "Note")
+                Text(isSelection ? "Selection" : (hasContent ? "Note" : "Draft"))
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 6)
@@ -133,20 +139,20 @@ struct AIPanel: View {
                     .background(Capsule().fill(Color.primary.opacity(0.07)))
             }
         }
+        .font(.system(size: 13))
         .padding(.horizontal, 10)
-        .padding(.vertical, 7)
+        .frame(height: 30)
         .background {
             RoundedRectangle(cornerRadius: Theme.fieldCornerRadius, style: .continuous)
-                .fill(Color.primary.opacity(0.06))
+                .fill(Color.primary.opacity(0.055))
         }
         .overlay {
             RoundedRectangle(cornerRadius: Theme.fieldCornerRadius, style: .continuous)
-                .strokeBorder(
-                    isPromptFocused ? accent.opacity(0.55) : Color.primary.opacity(0.06),
-                    lineWidth: isPromptFocused ? 1.25 : 0.5
-                )
+                .strokeBorder(accent.opacity(isPromptFocused ? 0.5 : 0), lineWidth: 1)
         }
-        .padding(10)
+        .padding(.horizontal, 10)
+        .padding(.top, 10)
+        .padding(.bottom, customPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 6 : 10)
         .onAppear {
             isPromptFocused = true
             if highlightedPreset == nil {
@@ -164,7 +170,10 @@ struct AIPanel: View {
                     service.run(preset: preset, noteMarkdown: noteMarkdown, isSelection: isSelection)
                 } label: {
                     HStack(spacing: 10) {
-                        IconTile(systemName: preset.systemImage, tint: preset.tint)
+                        IconTile(
+                            systemName: preset.systemImage,
+                            tint: (hasContent && (isSelected || isHovered)) ? accent : .secondary
+                        )
                         VStack(alignment: .leading, spacing: 1) {
                             Text(preset.title)
                                 .font(.system(size: 13, weight: .medium))
@@ -182,7 +191,7 @@ struct AIPanel: View {
                         RoundedRectangle(cornerRadius: Theme.rowCornerRadius, style: .continuous)
                             .fill(
                                 hasContent
-                                    ? (isSelected ? accent.opacity(0.18) : (isHovered ? accent.opacity(0.09) : .clear))
+                                    ? (isSelected ? accent.opacity(0.15) : (isHovered ? Color.primary.opacity(0.05) : .clear))
                                     : .clear
                             )
                     }
@@ -192,7 +201,7 @@ struct AIPanel: View {
                 .disabled(!hasContent)
                 .onHover { hovering in
                     hoveredPreset = hovering ? preset : (hoveredPreset == preset ? nil : hoveredPreset)
-                    if hovering {
+                    if hovering && hasContent {
                         highlightedPreset = preset
                     }
                 }
@@ -253,34 +262,21 @@ struct AIPanel: View {
 
             Spacer()
 
-            if !hasContent {
-                Text("Write something first")
+            if !customPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                KeyHintItem(keys: ["↵"], label: String(localized: "Run"))
+            } else if !hasContent {
+                Text("Type a prompt above to draft")
                     .font(.system(size: 11))
                     .foregroundStyle(.tertiary)
             } else {
-                HStack(spacing: 8) {
-                    keyHint("↑↓", "Select")
-                    keyHint("↵", "Run")
+                HStack(spacing: 10) {
+                    KeyHintItem(keys: ["↑", "↓"], label: String(localized: "Select"))
+                    KeyHintItem(keys: ["↵"], label: String(localized: "Run"))
                 }
             }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-    }
-
-    private func keyHint(_ keys: String, _ label: String) -> some View {
-        HStack(spacing: 4) {
-            Text(keys)
-                .font(.system(size: 10, weight: .semibold, design: .rounded))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 4)
-                .padding(.vertical, 1)
-                .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color.primary.opacity(0.07)))
-                .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
-            Text(label)
-                .font(.system(size: 11))
-                .foregroundStyle(.tertiary)
-        }
     }
 
     private var noProviderView: some View {
@@ -371,16 +367,26 @@ struct AIPanel: View {
 
             if !service.streamingOutput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Divider()
-                ScrollView {
-                    Text(service.streamingOutput)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(service.streamingOutput)
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Color.clear
+                                .frame(height: 1)
+                                .id("streamBottom")
+                        }
+                    }
+                    .frame(maxHeight: 160)
+                    .onChange(of: service.streamingOutput) {
+                        proxy.scrollTo("streamBottom", anchor: .bottom)
+                    }
                 }
-                .frame(maxHeight: 160)
             }
         }
-        .frame(maxWidth: .infinity, minHeight: service.streamingOutput.isEmpty ? 120 : 220)
+        .frame(maxWidth: .infinity, minHeight: 160)
         .padding(16)
     }
 
@@ -491,10 +497,8 @@ struct AIPanel: View {
                     onCopy(result.markdown)
                     copiedResult = true
                     Task {
-                        try? await Task.sleep(for: .milliseconds(900))
+                        try? await Task.sleep(for: .seconds(1.4))
                         copiedResult = false
-                        service.reset()
-                        onClose()
                     }
                 } label: {
                     Label(
@@ -587,7 +591,7 @@ struct AIPanel: View {
 
     private func submitCustomPrompt() {
         let trimmed = customPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, hasContent else { return }
+        guard !trimmed.isEmpty, !service.availableProviders.isEmpty else { return }
         service.runCustom(prompt: trimmed, noteMarkdown: noteMarkdown, isSelection: isSelection)
     }
 

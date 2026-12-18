@@ -7,13 +7,19 @@ struct JotletMenuBarView: View {
     @Environment(\.openWindow) private var openWindow
     @AppStorage("fontSize") private var fontSize: Double = 16
     @AppStorage(EditorSettings.fontFamilyKey) private var fontFamily: EditorFontFamily = .system
+    @AppStorage(GlobalHotKeyPreset.storageKey)
+    private var hotKeyPreset: GlobalHotKeyPreset = .controlOptionB
 
     private var isWindowVisibleAndActive: Bool {
         NSApp.isActive && (AppWindow.storedWindow?.isVisible ?? false)
     }
 
+    private var recentNotes: [Note] {
+        Array(store.notesByRecency.prefix(5))
+    }
+
     var body: some View {
-        Button(isWindowVisibleAndActive ? "Hide Jotlet" : "Show Jotlet") {
+        Button("\(isWindowVisibleAndActive ? "Hide Jotlet" : "Show Jotlet")  \(hotKeyPreset.title)") {
             if isWindowVisibleAndActive {
                 AppWindow.toggle()
             } else {
@@ -26,6 +32,26 @@ struct JotletMenuBarView: View {
             store.createNote()
         }
         .keyboardShortcut("n", modifiers: .command)
+
+        if !recentNotes.isEmpty {
+            Divider()
+            Text(store.activeWorkspace.name)
+                .font(.caption)
+            ForEach(recentNotes) { note in
+                Button {
+                    showWindow()
+                    store.select(note.id)
+                } label: {
+                    if note.id == store.selectedID {
+                        Label(note.title, systemImage: "checkmark")
+                    } else if note.isPinned {
+                        Label(note.title, systemImage: "pin")
+                    } else {
+                        Text(note.title)
+                    }
+                }
+            }
+        }
 
         Divider()
 

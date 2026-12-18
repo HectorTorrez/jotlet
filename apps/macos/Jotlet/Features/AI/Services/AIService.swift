@@ -26,6 +26,7 @@ final class AIService {
         let noteMarkdown: String
         let defaultApplyMode: AIApplyMode
         let isSelection: Bool
+        let allowEmptyNote: Bool
     }
 
     private(set) var statuses: [AIProviderKind: AIProviderStatus] = Dictionary(
@@ -245,12 +246,14 @@ final class AIService {
     func runCustom(prompt: String, noteMarkdown: String, isSelection: Bool) {
         let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
+        let isEmptyNote = noteMarkdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         run(
             instruction: trimmed,
             label: trimmed,
             noteMarkdown: noteMarkdown,
-            defaultApplyMode: isSelection ? .replace : .newNote,
-            isSelection: isSelection
+            defaultApplyMode: (isSelection || isEmptyNote) ? .replace : .newNote,
+            isSelection: isSelection,
+            allowEmptyNote: true
         )
     }
 
@@ -261,7 +264,8 @@ final class AIService {
             label: lastRequest.label,
             noteMarkdown: lastRequest.noteMarkdown,
             defaultApplyMode: lastRequest.defaultApplyMode,
-            isSelection: lastRequest.isSelection
+            isSelection: lastRequest.isSelection,
+            allowEmptyNote: lastRequest.allowEmptyNote
         )
     }
 
@@ -286,14 +290,16 @@ final class AIService {
         label: String,
         noteMarkdown: String,
         defaultApplyMode: AIApplyMode,
-        isSelection: Bool
+        isSelection: Bool,
+        allowEmptyNote: Bool = false
     ) {
         lastRequest = LastRequest(
             instruction: instruction,
             label: label,
             noteMarkdown: noteMarkdown,
             defaultApplyMode: defaultApplyMode,
-            isSelection: isSelection
+            isSelection: isSelection,
+            allowEmptyNote: allowEmptyNote
         )
 
         guard let provider = activeProvider,
@@ -311,7 +317,7 @@ final class AIService {
         }
 
         let trimmedInput = noteMarkdown.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedInput.isEmpty else {
+        guard allowEmptyNote || !trimmedInput.isEmpty else {
             state = .error(String(localized: "Add some text to your note first."))
             return
         }

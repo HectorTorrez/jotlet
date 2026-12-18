@@ -19,8 +19,13 @@ struct NotesTextEditor: NSViewRepresentable {
     var onScrollOffsetChange: ((CGFloat) -> Void)? = nil
 
     nonisolated static let horizontalInset: CGFloat = 24
-    nonisolated static let topInset: CGFloat = 6
+    nonisolated static let maxReadingWidth: CGFloat = 680
+    nonisolated static let topInset: CGFloat = 10
     nonisolated static let lineSpacing: CGFloat = 6
+
+    nonisolated static func effectiveHorizontalInset(for containerWidth: CGFloat) -> CGFloat {
+        max(horizontalInset, floor((containerWidth - maxReadingWidth) / 2))
+    }
 
     nonisolated static func baseAttributes(
         fontSize: CGFloat,
@@ -136,6 +141,13 @@ struct NotesTextEditor: NSViewRepresentable {
         controller.fontFamily = preferences.fontFamily
 
         if coordinator.noteID != noteID {
+            if let previousID = coordinator.noteID {
+                coordinator.saveViewState(
+                    for: previousID,
+                    selection: textView.selectedRange(),
+                    scrollY: max(0, scrollView.contentView.bounds.origin.y)
+                )
+            }
             coordinator.flushArchiveNow(deferringStoreUpdate: true)
             coordinator.noteID = noteID
             coordinator.appliedFontSize = fontSize
@@ -144,11 +156,22 @@ struct NotesTextEditor: NSViewRepresentable {
             textView.activeUndoManager = coordinator.noteUndoManager(for: noteID)
             coordinator.loadContent(into: textView)
             controller.restyleFonts()
-            textView.setSelectedRange(NSRange(location: 0, length: 0))
-            textView.scrollToBeginningOfDocument(nil)
+
+            let length = (textView.string as NSString).length
+            if let saved = coordinator.viewState(for: noteID) {
+                let loc = min(saved.selection.location, length)
+                let len = min(saved.selection.length, max(0, length - loc))
+                textView.setSelectedRange(NSRange(location: loc, length: len))
+                scrollView.contentView.scroll(to: NSPoint(x: 0, y: saved.scrollY))
+                scrollView.reflectScrolledClipView(scrollView.contentView)
+                onScrollOffsetChange?(saved.scrollY)
+            } else {
+                textView.setSelectedRange(NSRange(location: 0, length: 0))
+                textView.scrollToBeginningOfDocument(nil)
+                onScrollOffsetChange?(0)
+            }
             textView.window?.makeFirstResponder(textView)
             controller.selectionDidChange()
-            onScrollOffsetChange?(0)
         } else if coordinator.appliedFontSize != fontSize
             || coordinator.appliedFontFamily != preferences.fontFamily {
             coordinator.appliedFontSize = fontSize
@@ -185,8 +208,17 @@ struct NotesTextEditor: NSViewRepresentable {
         private var undoManagers: [Note.ID: UndoManager] = [:]
         private var undoManagerOrder: [Note.ID] = []
         private let maxUndoManagers = 10
+        private var viewStates: [Note.ID: (selection: NSRange, scrollY: CGFloat)] = [:]
         nonisolated(unsafe) private var terminationObserver: NSObjectProtocol?
         nonisolated(unsafe) private var scrollObserver: NSObjectProtocol?
+
+        func saveViewState(for id: Note.ID, selection: NSRange, scrollY: CGFloat) {
+            viewStates[id] = (selection, scrollY)
+        }
+
+        func viewState(for id: Note.ID) -> (selection: NSRange, scrollY: CGFloat)? {
+            viewStates[id]
+        }
 
         func noteUndoManager(for id: Note.ID) -> UndoManager {
             if let existing = undoManagers[id] {
@@ -367,6 +399,14 @@ final class NotesTextView: NSTextView {
 
     override var undoManager: UndoManager? {
         activeUndoManager ?? super.undoManager
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        let targetInset = NotesTextEditor.effectiveHorizontalInset(for: newSize.width)
+        if abs(textContainerInset.width - targetInset) > 0.5 {
+            textContainerInset = NSSize(width: targetInset, height: NotesTextEditor.topInset)
+        }
     }
 
     override func cancelOperation(_ sender: Any?) {

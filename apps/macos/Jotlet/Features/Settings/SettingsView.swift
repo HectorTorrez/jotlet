@@ -40,8 +40,18 @@ struct SettingsView: View {
                 .tabItem { Label("About", systemImage: "info.circle") }
                 .tag(SettingsTab.about)
         }
-        .frame(width: 540, height: 480)
+        .frame(width: 540, height: tabHeight)
         .background(SettingsWindowLevelAccessor(alwaysOnTop: alwaysOnTop))
+    }
+
+    private var tabHeight: CGFloat {
+        switch navigation.selectedTab {
+        case .appearance: 470
+        case .editor: 360
+        case .ai: 500
+        case .meetings: 410
+        case .about: 340
+        }
     }
 }
 
@@ -142,26 +152,10 @@ private struct AppearanceSettingsView: View {
             }
 
             Section("Background") {
-                VStack(spacing: 6) {
-                    HStack {
-                        Text("Opacity")
-                        Spacer()
-                        Text("\(Int(backgroundOpacity * 100))%")
-                            .font(.system(size: 11, weight: .medium, design: .rounded))
-                            .foregroundStyle(.secondary)
-                            .contentTransition(.numericText())
-                    }
-                    Slider(value: $backgroundOpacity, in: 0...1)
-                        .controlSize(.small)
-                        .accessibilityLabel("Background opacity")
-                    HStack {
-                        Text("Glass")
-                        Spacer()
-                        Text("Solid")
-                    }
-                    .font(.system(size: 11))
-                    .foregroundStyle(.tertiary)
-                }
+                BackgroundOpacitySlider(
+                    backgroundOpacity: $backgroundOpacity,
+                    title: String(localized: "Opacity")
+                )
             }
         }
         .formStyle(.grouped)
